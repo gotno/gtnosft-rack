@@ -712,7 +712,9 @@ Or, for pixel dimensions:
 - Requests are processed on the Rack UI thread. A queued request with the same
   texture id and requested size arguments is coalesced: the later sequence id
   replaces the earlier one, which receives no reply.
-- A non-positive or unknown id, or a render failure, produces no reply.
+- A non-positive or unknown id, a scale that is not finite or is outside
+  (0, 16], a height or supplied width outside 1–8192, or a render failure
+  produces no reply.
 
 ---
 
