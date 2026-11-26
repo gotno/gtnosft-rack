@@ -74,6 +74,12 @@ struct RenderResult {
     : status(RenderStatus::Failure), statusMessage(_statusMessage) {}
 };
 
+struct KnobLayers {
+  rack::widget::Widget* bg{NULL};
+  rack::widget::Widget* mg{NULL};
+  rack::widget::Widget* fg{NULL};
+};
+
 struct Renderer {
   Renderer(rack::widget::FramebufferWidget* framebuffer);
   ~Renderer();
@@ -162,6 +168,11 @@ struct Renderer {
     const Breadcrumbs& breadcrumbs,
 		const Recipe& recipe
   );
+
+  // knob layers are found relative to the knob's TransformWidget.
+  // for a knob without a TransformWidget, fall back to reundering its
+  // entire framebuffer.
+  static KnobLayers findKnobLayers(rack::widget::FramebufferWidget* framebuffer);
 
   static RenderResult renderSwitch(
 		rack::app::ParamWidget* switchWidget,

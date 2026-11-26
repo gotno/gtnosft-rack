@@ -443,28 +443,7 @@ RenderResult Renderer::renderKnob(
     );
   hideChildren(framebuffer);
 
-  rack::widget::Widget* bg{NULL};
-  rack::widget::Widget* mg{NULL};
-  rack::widget::Widget* fg{NULL};
-  rack::widget::Widget* lastWidget{NULL};
-
-  // find each layer's widget
-  for (auto& child : framebuffer->children) {
-    rack::widget::TransformWidget* tw =
-      dynamic_cast<rack::widget::TransformWidget*>(child);
-    if (tw) {
-      // the widget before the TransformWidget is the background
-      if (lastWidget) bg = lastWidget;
-      // the child of the transform widget is the midground
-      mg = tw->children.front();
-    }
-    // the widget after the TransformWidget is the foreground
-    if (dynamic_cast<rack::widget::TransformWidget*>(lastWidget)) {
-      fg = child;
-    }
-
-    lastWidget = child;
-  }
+  auto [bg, mg, fg] = findKnobLayers(framebuffer);
 
   rack::math::Vec scale = getScaleFromRecipe(framebuffer, recipe);
 
@@ -493,6 +472,38 @@ RenderResult Renderer::renderKnob(
   }
 
   return RenderResult();
+}
+
+KnobLayers Renderer::findKnobLayers(
+  rack::widget::FramebufferWidget* framebuffer
+) {
+  KnobLayers layers;
+  rack::widget::Widget* lastWidget{NULL};
+  bool hasTransform = false;
+  bool hasVisibleChild = false;
+
+  for (auto& child : framebuffer->children) {
+    rack::widget::TransformWidget* tw =
+      dynamic_cast<rack::widget::TransformWidget*>(child);
+    if (tw) {
+      hasTransform = true;
+      // the widget before the TransformWidget is the background
+      if (lastWidget) layers.bg = lastWidget;
+      // the child of the transform widget is the midground
+      layers.mg = tw->children.front();
+    }
+    // the widget after the TransformWidget is the foreground
+    if (dynamic_cast<rack::widget::TransformWidget*>(lastWidget)) {
+      layers.fg = child;
+    }
+
+    if (child->visible) hasVisibleChild = true;
+    lastWidget = child;
+  }
+
+  if (!hasTransform && hasVisibleChild) layers.mg = framebuffer;
+
+  return layers;
 }
 
 RenderResult Renderer::renderPort(
