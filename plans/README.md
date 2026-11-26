@@ -16,7 +16,7 @@ progress, so plan 001 finishes it rather than waiting on it.
 | 002 | [Stop the heartbeat before OscReceiver teardown](002-stop-heartbeat-before-teardown.md) | correctness | P1 | S | LOW | none | DONE |
 | 003 | [Make OscSender's send mode atomic](003-atomic-send-mode.md) | correctness | P2 | S | LOW | none | DONE |
 | 004 | [Validate `/get/texture` scale and size](004-validate-texture-args.md) | robustness | P2 | S | LOW | 001 (soft: both edit `API.md`) | DONE |
-| 005 | [Run tests in CI and gate the toolchain release build](005-tests-in-ci-and-toolchain-build.md) | DX / CI | P2 | M | LOW | 001 (address-check script) | TODO |
+| 005 | [Run tests in CI and gate the toolchain release build](005-tests-in-ci-and-toolchain-build.md) | DX / CI | P2 | M | MED | 001 (address-check script) | DONE |
 | 006 | [Characterization tests for RttEstimator and ChunkedSend](006-chunk-transfer-tests.md) | tests | P2 | M | LOW | none | DONE |
 | 007 | [Characterize EngineClock teardown](007-engine-clock-teardown.md) | correctness (investigate) | P3 | M | MED | none | TODO |
 | 008 | [Remove dead chunk code](008-remove-dead-chunk-code.md) | tech debt | P3 | S | LOW | after 006 (both touch `ChunkedSend`) | TODO |
@@ -43,13 +43,11 @@ toolchain's `build.sh`). They share `build/` and `.build-lock`.
   (`/ack/click/param`, etc.), matching `API.md`, and not `/act/<action>/param/ack`.
 - **Plan 004** picks caps of scale ≤ 16 and width/height ≤ 8192. These are
   well above any real client request. Adjust the constants if you prefer.
-- **Plan 005** (revised): releases are built locally with
-  `../rack-plugin-toolchain/build.sh`, so no Docker image is pinned. The
-  plan rewrites `build.sh` to run the test gate (`./build-wsl.sh` plus all four
-  test runners) before cross-building. It fixes `clean.sh`, which was a
-  no-op, makes both scripts cwd-independent, and adds `.build-lock`
-  handling. It also adds CI `test` and `rack-tests` jobs and leaves the CI
-  `build` job untouched. It asks before making `publish` depend on them.
+- **Plan 005** (revised): the maintainer approved gating publishing on both
+  CI test jobs, defaulting the toolchain scripts to the main checkout with a
+  `PLUGIN_DIR` override, and atomic locking. Unupgraded checkouts are rejected
+  until the shared lock changes are integrated. The new CI jobs await their
+  first GitHub Actions run.
 - **Plan 007** is investigate-first. It adds a Rack-linked test and stops at
   a decision gate with options A/B/C.
 - **[RackSim address migration](racksim-address-migration.md)** is a *note*
