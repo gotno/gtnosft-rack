@@ -103,9 +103,6 @@ struct ChunkedSend {
 
   virtual ChunkedSendBundler* getBundlerForChunk(int32_t chunkNum) = 0;
 
-  void logCompletionDuration(int32_t chunkNum);
-  void logCompletionDuration();
-
 private:
   std::mutex statusMutex;
   std::vector<ChunkStatus> chunks;
