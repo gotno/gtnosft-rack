@@ -1,6 +1,7 @@
 #include "ModuleStructureBundler.hpp"
 #include "../../util/Util.hpp"
 #include "../../util/ParamVisibility.hpp"
+#include "../../util/SliderOverrides.hpp"
 #include "../../texture/Catalog.hpp"
 #include "../../bench/Bench.hpp"
 
@@ -284,21 +285,35 @@ void ModuleStructureBundler::addParamMessages(
       );
     }
 
-    if (type == ParamType::Slider && sliderWidget) {
+    std::optional<gtnosft::slider_overrides::Geometry> sliderGeometry;
+    if (type == ParamType::Slider) {
+      if (sliderWidget) {
+        sliderGeometry = {
+          sliderWidget->handle->getBox().size,
+          sliderWidget->minHandlePos,
+          sliderWidget->maxHandlePos,
+          sliderWidget->horizontal
+        };
+      } else {
+        sliderGeometry = gtnosft::slider_overrides::find(paramWidget);
+      }
+    }
+
+    if (sliderGeometry) {
       rack::math::Vec handleSize =
-        gtnosft::util::vec2cm(sliderWidget->handle->getBox().size);
+        gtnosft::util::vec2cm(sliderGeometry->handleSize);
       rack::math::Vec minHandlePos =
-        gtnosft::util::vec2cm(sliderWidget->minHandlePos);
+        gtnosft::util::vec2cm(sliderGeometry->minHandlePos);
       rack::math::Vec maxHandlePos =
-        gtnosft::util::vec2cm(sliderWidget->maxHandlePos);
-      bool horizontal = sliderWidget->horizontal;
+        gtnosft::util::vec2cm(sliderGeometry->maxHandlePos);
+      bool horizontal = sliderGeometry->horizontal;
 
       if (shouldLog) {
         INFO("    %s", horizontal ? "horizontal" : "vertical");
       }
 
       std::vector<int64_t> textureIds =
-        Catalog::pullIds(ParamType::Slider, sliderWidget, probes);
+        Catalog::pullIds(ParamType::Slider, paramWidget, probes);
 
       messages.emplace_back(
         "/set/module/structure/param/slider",
@@ -432,6 +447,8 @@ ParamType ModuleStructureBundler::classifyParam(
   rack::app::ParamWidget* paramWidget
 ) {
   if (dynamic_cast<rack::app::SvgSlider*>(paramWidget)) return ParamType::Slider;
+  // a SliderKnob that draws itself would otherwise be taken for a Knob
+  if (gtnosft::slider_overrides::find(paramWidget)) return ParamType::Slider;
   if (dynamic_cast<rack::app::Knob*>(paramWidget)) return ParamType::Knob;
 
   if (auto* switchWidget = dynamic_cast<rack::app::Switch*>(paramWidget)) {

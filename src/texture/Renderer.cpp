@@ -5,6 +5,7 @@
 #include "Catalog.hpp"
 #include "../util/Util.hpp"
 #include "../util/LightOverrides.hpp"
+#include "../util/SliderOverrides.hpp"
 #include "../osc/Bundler/ModuleCacheGuard.hpp"
 #include "../bench/Bench.hpp"
 #include "math.hpp"
@@ -119,9 +120,8 @@ RenderResult Renderer::renderTexture(
       breadcrumbs.moduleSlug
     );
 
-  // Switch_frame needs access to ParamQuantities
   rack::app::ModuleWidget* moduleWidget =
-    breadcrumbs.textureType == TextureType::Switch_frame
+    needsParamQuantity(breadcrumbs.textureType)
       ? gtnosft::util::makeConnectedModuleWidget(model)
       : gtnosft::util::makeModuleWidget(model);
   if (!moduleWidget)
@@ -402,6 +402,10 @@ RenderResult Renderer::renderSlider(
   const Breadcrumbs& breadcrumbs,
   const Recipe& recipe
 ) {
+  rack::app::SvgSlider* sliderWidget =
+    dynamic_cast<rack::app::SvgSlider*>(paramWidget);
+  if (!sliderWidget) return renderSliderOverride(paramWidget, breadcrumbs, recipe);
+
   rack::widget::FramebufferWidget* framebuffer = findFramebuffer(paramWidget);
   if (!framebuffer)
     return WIDGET_NOT_FOUND(
@@ -412,8 +416,6 @@ RenderResult Renderer::renderSlider(
     );
   hideChildren(framebuffer);
 
-  rack::app::SvgSlider* sliderWidget =
-    dynamic_cast<rack::app::SvgSlider*>(paramWidget);
   rack::widget::Widget* track = sliderWidget->background;
   rack::widget::Widget* handle = sliderWidget->handle;
 
@@ -436,6 +438,83 @@ RenderResult Renderer::renderSlider(
   }
 
   return RenderResult();
+}
+
+RenderResult Renderer::renderSliderOverride(
+  rack::app::ParamWidget* paramWidget,
+  const Breadcrumbs& breadcrumbs,
+  const Recipe& recipe
+) {
+  auto geometry = gtnosft::slider_overrides::find(paramWidget);
+  rack::engine::ParamQuantity* pq = paramWidget->getParamQuantity();
+  if (!geometry || !pq)
+    return WIDGET_NOT_FOUND(
+      "renderSliderOverride",
+      breadcrumbs.pluginSlug,
+      breadcrumbs.moduleSlug,
+      breadcrumbs.componentId
+    );
+  hideChildren(paramWidget);
+
+  struct DrawProxy : rack::widget::Widget {
+    std::function<void(const DrawArgs&)> drawTarget;
+    void draw(const DrawArgs& args) override { drawTarget(args); }
+  };
+
+  // the widget draws its handle wherever the value puts it
+  auto drawAt = [&](const rack::widget::Widget::DrawArgs& args, float value) {
+    pq->setValue(value);
+    paramWidget->draw(args);
+  };
+  rack::math::Rect minHandleBox(geometry->minHandlePos, geometry->handleSize);
+  rack::math::Vec size = paramWidget->box.size;
+
+  DrawProxy* proxy = new DrawProxy;
+  if (breadcrumbs.textureType == TextureType::Slider_handle) {
+    proxy->box.size = geometry->handleSize;
+    proxy->drawTarget = [&](const rack::widget::Widget::DrawArgs& args) {
+      nvgTranslate(args.vg, -minHandleBox.pos.x, -minHandleBox.pos.y);
+      drawAt(args, pq->getMinValue());
+    };
+  } else {
+    // the handle covers one end of the track at min, the other at max, so
+    // take each end of the track from the render that leaves it clear
+    proxy->box.size = size;
+    proxy->drawTarget = [&](const rack::widget::Widget::DrawArgs& args) {
+      nvgSave(args.vg);
+      nvgScissor(args.vg, RECT_ARGS(minHandleBox));
+      drawAt(args, pq->getMaxValue());
+      nvgRestore(args.vg);
+
+      nvgSave(args.vg);
+      if (geometry->horizontal) {
+        float start = minHandleBox.pos.x > 0.f ? 0.f : minHandleBox.size.x;
+        nvgScissor(args.vg, start, 0.f, size.x - minHandleBox.size.x, size.y);
+      } else {
+        float start = minHandleBox.pos.y > 0.f ? 0.f : minHandleBox.size.y;
+        nvgScissor(args.vg, 0.f, start, size.x, size.y - minHandleBox.size.y);
+      }
+      drawAt(args, pq->getMinValue());
+      nvgRestore(args.vg);
+    };
+  }
+
+  rack::widget::FramebufferWidget framebuffer;
+  framebuffer.box.size = proxy->box.size;
+  framebuffer.addChild(proxy);
+
+  float originalValue = pq->getValue();
+  RenderResult result =
+    Renderer(&framebuffer).render(getScaleFromRecipe(&framebuffer, recipe));
+  pq->setValue(originalValue);
+
+  return result;
+}
+
+bool Renderer::needsParamQuantity(TextureType type) {
+  return type == TextureType::Switch_frame
+    || type == TextureType::Slider_track
+    || type == TextureType::Slider_handle;
 }
 
 RenderResult Renderer::renderKnob(

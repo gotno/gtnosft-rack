@@ -41,7 +41,7 @@ itself.
 | Knob without layers | Render the whole knob at its zero angle as the midground. The indicator colour is dropped. |
 | Bare `ParamWidget` | A switch, whatever the position count. Requires integer min and max. No cap on frame count. |
 | Bare `ParamWidget` rendering | When the widget has no framebuffer child, render the widget itself. |
-| `SliderKnob` that is not `SvgSlider` | Class-name registry with hard-coded handle geometry. One `bogaudio::VUSlider` entry. |
+| `SliderKnob` that is not `SvgSlider` | Class-name registry with hard-coded handle geometry, with entries for `bogaudio::VUSlider` and `bogaudio::VUSlider151`. |
 | `StatefulButton` pressed look | Not shown for now. All frames are the unpressed image. |
 | Protocol | No message format change. No `API.md` change. |
 | RackSim | One fix: the switch actor accepts repeated frame texture ids. |
@@ -245,23 +245,28 @@ framebuffer, so neither geometry nor separate textures can be read from it.
 registry is the smaller commitment. Render-diff remains available if more
 appear.
 
-- Key the registry on class name and match base classes, so one
-  `bogaudio::VUSlider` entry covers `VUSlider151`.
-- Entry: handle 18 × 13 px, travelling the full height of the widget,
-  vertical.
+- Key the registry on the widget's exact class name. `VUSlider` and
+  `VUSlider151` each have an entry. Matching base classes would need
+  compiler-specific type information that is not available on every build
+  target.
+- Entry: handle 13 px long, spanning the widget's width and travelling its
+  full height, vertical, maximum at the top. Positions are derived from the
+  widget's size.
 - Check for a registry match before the `Knob` cast.
 
-Textures:
+Textures are drawn from the widget directly, with no pixel cropping:
 
-- Handle: crop the handle box from a render of the whole widget.
-- Track: the same render, with the handle box patched from a second render
-  where the handle is elsewhere.
-- Moving the handle needs a `ParamQuantity`, so these renders use the
-  connected probe widget. Slider textures use the unconnected one today.
+- Handle: draw the widget at its minimum value, offset so the handle fills
+  the texture.
+- Track: draw the widget twice, clipped. The end the handle covers at minimum
+  is taken from a draw at maximum, and the rest from a draw at minimum.
+- Moving the handle needs a `ParamQuantity`, so slider textures are now
+  rendered from the connected probe widget, for stock `SvgSlider`s as well.
+  On-demand slider texture requests therefore create a module, as switch
+  frames already do.
 
-Also required: `renderSlider` dereferences its `SvgSlider` cast without a
-check (`Renderer.cpp:405-407`). It must handle a slider that is not an
-`SvgSlider`.
+`renderSlider` no longer dereferences a failed `SvgSlider` cast; a slider
+that is not an `SvgSlider` goes to the registry path.
 
 Known limits:
 

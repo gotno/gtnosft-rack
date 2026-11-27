@@ -200,6 +200,16 @@ struct Renderer {
 		const Recipe& recipe
   );
 
+  // for sliders that draw themselves; see slider_overrides
+  static RenderResult renderSliderOverride(
+		rack::app::ParamWidget* paramWidget,
+    const Breadcrumbs& breadcrumbs,
+		const Recipe& recipe
+  );
+
+  // these textures are rendered at specific parameter values
+  static bool needsParamQuantity(TextureType type);
+
   static RenderResult renderPort(
 		rack::app::PortWidget* portWidget,
     const Breadcrumbs& breadcrumbs,

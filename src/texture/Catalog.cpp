@@ -15,7 +15,7 @@ ProbeWidgets::~ProbeWidgets() {
 }
 
 rack::app::ModuleWidget* ProbeWidgets::get(TextureType type) {
-  if (type == TextureType::Switch_frame) return connected;
+  if (Renderer::needsParamQuantity(type)) return connected;
 
   if (!unconnected && !unconnectedFailed) {
     unconnected = gtnosft::util::makeModuleWidget(connected->getModel());
