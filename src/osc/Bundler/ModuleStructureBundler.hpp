@@ -34,6 +34,8 @@ struct ModuleStructureBundler : Bundler {
   std::map<ParamTuple, ParamType> paramTypeOverrides = {
     {{"Befaco", "Muxlicer", 0}, ParamType::Switch}
   };
+  static ParamType classifyParam(rack::app::ParamWidget* paramWidget);
+
   bool needsParamTypeOverride(int paramId);
   ParamType getParamTypeOverride(int paramId);
 

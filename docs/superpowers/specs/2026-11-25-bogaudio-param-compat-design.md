@@ -44,7 +44,7 @@ itself.
 | `SliderKnob` that is not `SvgSlider` | Class-name registry with hard-coded handle geometry. One `bogaudio::VUSlider` entry. |
 | `StatefulButton` pressed look | Not shown for now. All frames are the unpressed image. |
 | Protocol | No message format change. No `API.md` change. |
-| RackSim | No client change. |
+| RackSim | One fix: the switch actor accepts repeated frame texture ids. |
 
 ## 1. Matrix88 knobs render black
 
@@ -167,6 +167,12 @@ Implementation notes:
 - The param widget already has a parent. Wrapping it for a render has to
   account for that.
 - The widget's own `CircularShadow` child must be hidden for the render.
+
+RackSim change: frames that look identical share a texture id, as with the
+two soloed frames of `SoloMuteButton` and every frame of `StatefulButton`.
+`RSSwitchActor::SetTexture` stored coordinates only for the first frame with
+a given id, so such a switch never counted as fully textured and loaded
+without a texture. It now stores them for every matching frame.
 
 Known limits:
 

@@ -159,6 +159,7 @@ void ModuleStructureBundler::addParamMessages(
     defaultVisible = visibility.at(paramWidget);
     snap = pq->snapEnabled;
 
+    type = ParamType::Unknown;
     sliderWidget = NULL;
     knobWidget = NULL;
     switchWidget = NULL;
@@ -175,32 +176,19 @@ void ModuleStructureBundler::addParamMessages(
     }
 
     if (!needsParamTypeOverride(paramId)) {
-      if ((sliderWidget = dynamic_cast<rack::app::SvgSlider*>(paramWidget))) {
-        // deal with: dynamic_cast<bogaudio::VUSlider*>(sliderWidget)
-        // (SliderKnob)
-        type = ParamType::Slider;
+      type = classifyParam(paramWidget);
 
-      } else if ((knobWidget = dynamic_cast<rack::app::Knob*>(paramWidget))) {
-        type = ParamType::Knob;
+      if (type == ParamType::Slider) {
+        sliderWidget = dynamic_cast<rack::app::SvgSlider*>(paramWidget);
+      } else if (type == ParamType::Knob) {
+        knobWidget = dynamic_cast<rack::app::Knob*>(paramWidget);
 
         // sometimes a knob is not a knob (looking at you, Surge),
         // but functionally, that's the best way to represent it.
         // if x and y aren't equal, use the smaller of the two.
         size = size.x > size.y ? rack::math::Vec(size.y) : rack::math::Vec(size.x);
-
-      } else if ((switchWidget = dynamic_cast<rack::app::Switch*>(paramWidget))) {
-        // deal with: dynamic_cast<bogaudio::StatefulButton*>(paramWidget);
-        rack::app::SvgSwitch* svgSwitchWidget =
-          dynamic_cast<rack::app::SvgSwitch*>(paramWidget);
-        bool latch = svgSwitchWidget && svgSwitchWidget->latch;
-
-        if (switchWidget->momentary || latch) {
-          type = ParamType::Button;
-        } else {
-          type = ParamType::Switch;
-        }
-      } else {
-        type = ParamType::Unknown;
+      } else if (type == ParamType::Button || type == ParamType::Switch) {
+        switchWidget = dynamic_cast<rack::app::Switch*>(paramWidget);
       }
     }
 
@@ -356,7 +344,7 @@ void ModuleStructureBundler::addParamMessages(
       );
     }
 
-    if (type == ParamType::Switch && switchWidget) {
+    if (type == ParamType::Switch) {
       bool horizontal = size.x > size.y;
       int numFrames = maxValue - minValue + 1;
 
@@ -365,7 +353,7 @@ void ModuleStructureBundler::addParamMessages(
       }
 
       std::vector<int64_t> textureIds =
-        Catalog::pullIds(ParamType::Button, switchWidget, probes);
+        Catalog::pullIds(ParamType::Button, paramWidget, probes);
 
       messages.emplace_back(
         "/set/module/structure/param/switch",
@@ -438,6 +426,31 @@ void ModuleStructureBundler::addPortMessages(
     if (type == PortType::Input) ++numInputs;
     if (type == PortType::Output) ++numOutputs;
   }
+}
+
+ParamType ModuleStructureBundler::classifyParam(
+  rack::app::ParamWidget* paramWidget
+) {
+  if (dynamic_cast<rack::app::SvgSlider*>(paramWidget)) return ParamType::Slider;
+  if (dynamic_cast<rack::app::Knob*>(paramWidget)) return ParamType::Knob;
+
+  if (auto* switchWidget = dynamic_cast<rack::app::Switch*>(paramWidget)) {
+    auto* svgSwitchWidget = dynamic_cast<rack::app::SvgSwitch*>(paramWidget);
+    bool latch = svgSwitchWidget && svgSwitchWidget->latch;
+    return switchWidget->momentary || latch
+      ? ParamType::Button
+      : ParamType::Switch;
+  }
+
+  rack::engine::ParamQuantity* pq = paramWidget->getParamQuantity();
+  if (!pq) return ParamType::Unknown;
+
+  float minValue = pq->getMinValue();
+  float maxValue = pq->getMaxValue();
+  bool integerBounds =
+    std::isfinite(minValue) && std::isfinite(maxValue) &&
+    minValue == std::round(minValue) && maxValue == std::round(maxValue);
+  return integerBounds ? ParamType::Switch : ParamType::Unknown;
 }
 
 bool ModuleStructureBundler::needsParamTypeOverride(int paramId) {

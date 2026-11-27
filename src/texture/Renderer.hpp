@@ -14,6 +14,20 @@ struct WidgetContainer : rack::widget::Widget {
   }
 };
 
+// draws a widget without adopting it, for widgets who already have a parent
+struct WidgetProxy : rack::widget::Widget {
+  rack::widget::Widget* target;
+
+  WidgetProxy(rack::widget::Widget* target): target(target) {
+    box.size = target->box.size;
+  }
+
+  void draw(const DrawArgs& args) override {
+    target->draw(args);
+    target->drawLayer(args, 1);
+  }
+};
+
 enum RenderStatus {
   Unknown,
   Failure,

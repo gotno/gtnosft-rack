@@ -362,14 +362,24 @@ RenderResult Renderer::renderSwitch(
   const Recipe& recipe
 ) {
   rack::widget::FramebufferWidget* framebuffer = findFramebuffer(switchWidget);
-  if (!framebuffer)
-    return WIDGET_NOT_FOUND(
-      "renderSwitch-fb",
-      breadcrumbs.pluginSlug,
-      breadcrumbs.moduleSlug,
-      breadcrumbs.componentId
-    );
-  hideChildren(framebuffer);
+
+  // no framebuffer, we'll just render the whole widget
+  rack::widget::FramebufferWidget proxyFramebuffer;
+  if (!framebuffer) {
+    if (switchWidget->box.size.isZero())
+      return WIDGET_NOT_FOUND(
+        "renderSwitch-fb",
+        breadcrumbs.pluginSlug,
+        breadcrumbs.moduleSlug,
+        breadcrumbs.componentId
+      );
+    hideChildren(switchWidget);
+    proxyFramebuffer.box.size = switchWidget->box.size;
+    proxyFramebuffer.addChild(new WidgetProxy(switchWidget));
+    framebuffer = &proxyFramebuffer;
+  } else {
+    hideChildren(framebuffer);
+  }
 
   rack::math::Vec scale = getScaleFromRecipe(framebuffer, recipe);
 
