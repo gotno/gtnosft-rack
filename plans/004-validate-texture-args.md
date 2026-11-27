@@ -121,7 +121,7 @@ existing invalid-id behavior), makes the route robust to buggy clients.
   by `return;`.
 
 **Assumed limits (confirm with the maintainer if possible; otherwise use
-these):** scale must be finite and in `[0, 16]`. Height, and width when given,
+these):** scale must be finite and in `(0, 16]`. Height, and width when given,
 must be in `[1, 8192]`. A 3U panel at scale 16 is about 6000 px tall, and
 clients today ask for at most 1024.
 
@@ -165,6 +165,7 @@ Create `tests/test_texture_request.cpp`:
 #include "osc/TextureRequest.hpp"
 
 #include <limits>
+#include <optional>
 
 namespace tr = gtnosft::texture_request;
 
@@ -193,6 +194,12 @@ TEST(texture_request_rejects_dimensions_out_of_range) {
   CHECK(!tr::validDimension(-1));
   CHECK(!tr::validDimension(tr::MAX_DIMENSION + 1));
 }
+
+TEST(texture_request_allows_omitted_width_but_rejects_explicit_minus_one) {
+  CHECK(tr::validOptionalDimension(std::nullopt));
+  CHECK(tr::validOptionalDimension(512));
+  CHECK(!tr::validOptionalDimension(-1));
+}
 ```
 
 **Verify**: `./tests/run.sh texture_request` → fails to compile
@@ -206,6 +213,7 @@ Create `src/osc/TextureRequest.hpp`:
 
 #include <cmath>
 #include <cstdint>
+#include <optional>
 
 // limits for /get/texture size arguments, checked before a request is queued
 namespace gtnosft::texture_request {
@@ -221,10 +229,17 @@ inline bool validDimension(int32_t pixels) {
   return pixels > 0 && pixels <= MAX_DIMENSION;
 }
 
+inline bool validOptionalDimension(std::optional<int32_t> pixels) {
+  return !pixels || validDimension(*pixels);
+}
+
 } // namespace gtnosft::texture_request
 ```
 
-**Verify**: `./tests/run.sh texture_request` → the 4 new tests pass.
+`validOptionalDimension` accepts an omitted width and otherwise applies
+`validDimension`.
+
+**Verify**: `./tests/run.sh texture_request` → the 5 new tests pass.
 
 ### Step 3: Validate in the route
 
@@ -245,16 +260,19 @@ other `#include "..."` lines for `src/osc/` headers. Then:
     return;
   }
   ```
-- After the optional width is read
-  (`if (args->IsInt32()) width = (args++)->AsInt32();`), add:
+- Read the optional width into a `std::optional<int32_t>` and validate it
+  before converting it back to the existing `-1` sentinel for the key:
   ```cpp
-  if (width != -1 && !gtnosft::texture_request::validDimension(width)) {
-    INFO("/get/texture %ld invalid width %d", textureId, width);
+  std::optional<int32_t> requestedWidth;
+  if (args->IsInt32()) requestedWidth = (args++)->AsInt32();
+  if (!gtnosft::texture_request::validOptionalDimension(requestedWidth)) {
+    INFO("/get/texture %ld invalid width %d", textureId, *requestedWidth);
     return;
   }
+  width = requestedWidth.value_or(-1);
   ```
-  `-1` is the "not provided" sentinel, so an explicit `-1` from a client is
-  treated as "no width". That matches today's behavior.
+  An omitted width remains `-1` internally; an explicitly supplied `-1` is
+  rejected.
 
 Keep every check before `if (osctx->isBroadcasting()) return;` and before
 `PendingTextureKey key{...}` is built.
@@ -278,13 +296,14 @@ Don't change anything else.
 
 ### Step 5: Build and test everything
 
-**Verify**: `./tests/run.sh` → all pass (existing + 4 new);
+**Verify**: `./tests/run.sh` → all pass (existing + 5 new);
 `./build-wsl.sh -j8` → exit 0.
 
 ## Test plan
 
-- Four Rack-free tests in `tests/test_texture_request.cpp` (Step 1). They
+- Five Rack-free tests in `tests/test_texture_request.cpp` (Step 1). They
   cover the valid range, both bounds, zero, negatives, NaN and infinity.
+  They also distinguish omitted width from an explicitly supplied `-1`.
 - The route wiring is a straight call to those helpers. It is checked by grep
   (Step 3) rather than an OSC-level test, since `OscReceiver` needs a full
   `CtrlWidget`.
@@ -294,7 +313,7 @@ Don't change anything else.
 
 ## Done criteria
 
-- [ ] `./tests/run.sh texture_request` → 4 tests pass
+- [ ] `./tests/run.sh texture_request` → 5 tests pass
 - [ ] `./tests/run.sh` → all pass
 - [ ] `./build-wsl.sh -j8` exits 0
 - [ ] `grep -c 'texture_request::valid' src/osc/OscReceiver.cpp` → `3`

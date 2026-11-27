@@ -21,7 +21,9 @@ fi
 
 # Constants
 readonly BUILD_DIR="build"
-readonly LOCK_FILE=".build-lock"
+readonly LOCK_FILE="$PWD/.build-lock"
+readonly BUILD_LOCK_PROTOCOL=1
+build_lock_owned=0
 
 # Color output constants
 readonly RED='\033[0;31m'
@@ -44,22 +46,29 @@ log_error() {
 
 # Cleanup function for trap
 cleanup() {
-  if [[ -f "$LOCK_FILE" ]]; then
-    rm -f "$LOCK_FILE"
+  if [[ "$build_lock_owned" == 1 ]]; then
+    rm -f -- "$LOCK_FILE"
+    build_lock_owned=0
   fi
 }
 
 # Set up trap for cleanup
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # Check and create lock file
 acquire_build_lock() {
-  if [[ -f "$LOCK_FILE" ]]; then
-    log_error "Build lock file exists. Another build may be running."
-    log_error "If you're sure no build is running, remove: $LOCK_FILE"
+  if ! (set -o noclobber; : > "$LOCK_FILE") 2>/dev/null; then
+    if [[ -e "$LOCK_FILE" ]]; then
+      log_error "Build lock file exists. Another build may be running."
+      log_error "If you're sure no build is running, remove: $LOCK_FILE"
+    else
+      log_error "Unable to create build lock: $LOCK_FILE"
+    fi
     exit 1
   fi
-  touch "$LOCK_FILE"
+  build_lock_owned=1
 }
 
 # Detect and validate build environment

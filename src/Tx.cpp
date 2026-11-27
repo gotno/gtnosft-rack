@@ -74,6 +74,9 @@ void Tx::onSampleRateChange(const SampleRateChangeEvent& e) {
 }
 
 void Tx::process(const ProcessArgs& args) {
+  if (bypassed.load(std::memory_order_relaxed))
+    bypassed.store(false, std::memory_order_relaxed);
+
   const float gain = std::pow(params[LEVEL_PARAM].getValue(), 2.f);
   const bool rightConnected = inputs[RIGHT_INPUT].isConnected();
 
@@ -99,57 +102,67 @@ void Tx::process(const ProcessArgs& args) {
     else ring.push(frame);
   }
 
-  if (lightDivider.process()) {
-    syncPresetKnob();
+  if (lightDivider.process()) stepControls();
+}
 
-    {
-      float r = 0.f, g = 0.f, b = 0.f;
-      bool streamingEnabled = streaming.load(std::memory_order_relaxed);
-      if (sendFailing.load(std::memory_order_relaxed)) {
-        r = 1.f;
-      } else if (streamingEnabled) {
-        r = 1.f;
-        g = 1.f;
-        b = 1.f;
-      } else if (managed.load(std::memory_order_relaxed)) {
-        r = 0.25f;
-        g = 0.25f;
-        b = 0.25f;
-      }
-      lights[STATUS_LIGHT + 0].setBrightness(r);
-      lights[STATUS_LIGHT + 1].setBrightness(g);
-      lights[STATUS_LIGHT + 2].setBrightness(b);
-    }
+void Tx::processBypass(const ProcessArgs& args) {
+  if (!bypassed.load(std::memory_order_relaxed)) {
+    bypassed.store(true, std::memory_order_relaxed);
+    for (auto& meter : vuMeters) meter.reset();
+  }
+  if (lightDivider.process()) stepControls();
+}
 
-    {
-      float r = 0.f, g = 0.f, b = 0.f;
-      int currentPreset = getPreset();
-      if (currentPreset == 0) {
-        r = 1.f;
-      } else if (currentPreset == 1) {
-        r = 1.f;
-        g = 1.f;
-      } else if (currentPreset == 2) {
-        g = 1.f;
-      } else if (currentPreset == 3) {
-        r = 1.f;
-        g = 1.f;
-        b = 1.f;
-      }
-      lights[QUALITY_LIGHT + 0].setBrightness(r);
-      lights[QUALITY_LIGHT + 1].setBrightness(g);
-      lights[QUALITY_LIGHT + 2].setBrightness(b);
-    }
+void Tx::stepControls() {
+  syncPresetKnob();
 
-    for (int c = 0; c < 2; ++c) {
-      int base = VU_LIGHTS + c * 6;
-      lights[base + 0].setBrightness(vuMeters[c].getBrightness(0, 0));
-      lights[base + 1].setBrightness(vuMeters[c].getBrightness(-6, -3));
-      lights[base + 2].setBrightness(vuMeters[c].getBrightness(-12, -6));
-      lights[base + 3].setBrightness(vuMeters[c].getBrightness(-24, -12));
-      lights[base + 4].setBrightness(vuMeters[c].getBrightness(-36, -24));
-      lights[base + 5].setBrightness(vuMeters[c].getBrightness(-48, -36));
+  {
+    float r = 0.f, g = 0.f, b = 0.f;
+    bool streamingEnabled = streaming.load(std::memory_order_relaxed);
+    if (sendFailing.load(std::memory_order_relaxed)) {
+      r = 1.f;
+    } else if (streamingEnabled) {
+      r = 1.f;
+      g = 1.f;
+      b = 1.f;
+    } else if (managed.load(std::memory_order_relaxed)) {
+      r = 0.25f;
+      g = 0.25f;
+      b = 0.25f;
     }
+    lights[STATUS_LIGHT + 0].setBrightness(r);
+    lights[STATUS_LIGHT + 1].setBrightness(g);
+    lights[STATUS_LIGHT + 2].setBrightness(b);
+  }
+
+  {
+    float r = 0.f, g = 0.f, b = 0.f;
+    int currentPreset = getPreset();
+    if (currentPreset == 0) {
+      r = 1.f;
+    } else if (currentPreset == 1) {
+      r = 1.f;
+      g = 1.f;
+    } else if (currentPreset == 2) {
+      g = 1.f;
+    } else if (currentPreset == 3) {
+      r = 1.f;
+      g = 1.f;
+      b = 1.f;
+    }
+    lights[QUALITY_LIGHT + 0].setBrightness(r);
+    lights[QUALITY_LIGHT + 1].setBrightness(g);
+    lights[QUALITY_LIGHT + 2].setBrightness(b);
+  }
+
+  for (int c = 0; c < 2; ++c) {
+    int base = VU_LIGHTS + c * 6;
+    lights[base + 0].setBrightness(vuMeters[c].getBrightness(0, 0));
+    lights[base + 1].setBrightness(vuMeters[c].getBrightness(-6, -3));
+    lights[base + 2].setBrightness(vuMeters[c].getBrightness(-12, -6));
+    lights[base + 3].setBrightness(vuMeters[c].getBrightness(-24, -12));
+    lights[base + 4].setBrightness(vuMeters[c].getBrightness(-36, -24));
+    lights[base + 5].setBrightness(vuMeters[c].getBrightness(-48, -36));
   }
 }
 
@@ -158,8 +171,7 @@ void Tx::syncPresetKnob() {
   int currentPreset = getPreset();
 
   if (lastPresetKnobValue >= 0 && currentKnobValue != lastPresetKnobValue) {
-    lastPresetKnobValue = currentKnobValue;
-    setPreset(currentKnobValue);
+    if (trySetPreset(currentKnobValue)) lastPresetKnobValue = currentKnobValue;
     return;
   }
 
@@ -182,6 +194,19 @@ void Tx::setPreset(int preset) {
     standaloneConfig.preset = preset;
     managedConfig.preset = preset;
   });
+}
+
+bool Tx::trySetPreset(int preset) {
+  std::unique_lock<std::mutex> lock(configMutex, std::try_to_lock);
+  if (!lock.owns_lock()) return false;
+  if (!tx_af::isValidPreset(preset)) return true;
+
+  bool changed = getEffectiveConfig().preset != preset;
+  standaloneConfig.preset = preset;
+  managedConfig.preset = preset;
+  presetCache = preset;
+  if (changed) ++version;
+  return true;
 }
 
 TxSnapshot Tx::getSnapshot() {

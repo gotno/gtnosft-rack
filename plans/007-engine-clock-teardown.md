@@ -22,6 +22,31 @@
 - **Depends on**: none (benefits from plan 005's Rack-linked test gate in CI and `build.sh`)
 - **Category**: bug (investigate)
 - **Planned at**: commit `e444a8f`, 2026-11-12
+- **Decision**: DONE; maintainer accepted the unresolved teardown risk and
+  chose documentation rather than a production fix.
+
+## Investigation outcome and accepted risk
+
+The debugger observed `EngineClock::~EngineClock()` call and return from
+`std::thread::detach()` during `Engine::clear()`, while the clock thread was
+blocked acquiring the engine's shared lock inside `stepBlock()`. The
+one-second timeout can therefore occur in practice. The debugger did not
+observe a use-after-free or crash.
+
+An engine being destroyed can free its internals while the detached thread is
+still blocked or executing, creating a potential use-after-free and undefined
+behavior. A clear that returns while the engine remains alive does not itself
+guarantee that the detached thread has finished before later teardown. This
+path can occur in headless Rack, tests, or other callers that delete modules
+under `Engine::clear()`; it is not established to be headless-only. Normal GUI
+widget removal deletes the module after releasing the engine lock and avoids
+the observed lock-held deletion path, but does not guarantee a timeout cannot
+occur for another reason.
+
+The maintainer accepted this risk without changing production behavior. The
+three measured runs of 20 clears yielded 1, 0, and 0 slow clears; these
+timings do not establish the frequency of detaches, crashes, or other effects
+in real use.
 
 ## Why this matters
 
@@ -29,15 +54,13 @@ When a Tx module is the engine's master, a background thread (`EngineClock`)
 drives `engine->stepBlock()` in real time. On destruction, `~EngineClock`
 waits up to 1 s for the thread to exit. If it doesn't, it **detaches** the
 thread. A detached thread that is still inside `Engine::stepBlock` can outlive
-the engine (or even the plugin library) at shutdown, which is a
-use-after-free. An earlier audit (`docs/audit.md`) said the thread
+the engine (or even the plugin library) at shutdown, potentially causing
+use-after-free or other undefined behavior. An earlier audit (`docs/audit.md`) said the thread
 dereferences the deleted module. That's inaccurate: the module pointer is only
-compared. The real question is *when the detach path is reachable* and what
-the detached thread touches afterwards. The advisor's analysis (below) says:
-it is unreachable in normal GUI use, but reachable when modules are deleted
-under `Engine::clear()` (headless Rack, engine teardown without widgets, and
-the Rack-linked test harness). This plan confirms that with a test, then lets
-the maintainer pick a fix.
+compared. The real question is *when the detach path is reachable* and what the detached thread touches
+afterwards. Deletion under `Engine::clear()` can hold the engine lock while
+the clock thread needs it. This plan characterizes that path, then lets the
+maintainer decide how to proceed.
 
 ## Current state
 
@@ -89,9 +112,9 @@ void EngineClock::run(std::shared_ptr<State> state, rack::Context* context, rack
 ```
 
 After `stepBlock` returns, the thread touches only `state` (kept alive by the
-`shared_ptr`) and the local `pacer`. Then it sees `stop` and exits without
-re-reading `context->engine`. So the only dangerous moment is *while it is
-inside or blocked in `engine->stepBlock`*.
+`shared_ptr`) and the local `pacer` before it observes `stop`. It then exits
+without re-reading `context->engine`, but still executes plugin code and
+cleanup; a detached thread must also finish before its code is unloaded.
 
 ### `src/audio/EngineClock.hpp`
 
@@ -126,12 +149,11 @@ plus members `std::shared_ptr<State> state; std::thread thread;`.
 
 | Teardown path | Engine lock held during `~Tx`? | Clock thread outcome |
 |---|---|---|
-| GUI: delete module / clear patch / quit (via `ModuleWidget`) | No | Its current `stepBlock` finishes; it sees master ≠ Tx or `stop`; joins quickly. **No detach.** |
-| `Engine::clear()` / `~Engine` with modules that have no widget (headless Rack, test harness) | Yes (exclusive) | If the thread is waiting for the lock inside `stepBlock`, it can't finish → 1 s timeout → **detach**. When `clear()` releases the lock, the detached thread runs one `stepBlock` on an engine that `~Engine` may be about to `delete`. That's a use-after-free window. |
+| GUI: delete module / clear patch / quit (via `ModuleWidget`) | No | Normal teardown can join after the current `stepBlock` finishes. A timeout is still possible if the thread is delayed for another reason. |
+| `Engine::clear()` / `~Engine` with modules that have no widget (headless Rack, test harness) | Yes (exclusive) | A thread waiting for the engine lock inside `stepBlock` cannot finish until `clear()` releases it. The destructor can time out and detach, leaving a potential engine-lifetime hazard. |
 
-Rack's own `core/Audio.cpp` has the same structural exposure: its device
-callback calls `stepBlock`, and `~Audio` closes the stream. So this is an
-edge, not a crisis.
+Rack's own `core/Audio.cpp` has a device callback that calls `stepBlock`, but
+its teardown behavior was not established by this investigation.
 
 ### Test harness
 
@@ -238,34 +260,40 @@ Rack tree, and avoid a double delete):
    meaning no detach.
 3. `engine_clock_teardown_under_engine_clear`: same setup, then time
    `engine->clear();` (this deletes `m` under the lock). Run it 20 times in a
-   loop (new module each time). Count iterations that took ≥ 1 s (detached).
-   **Don't CHECK the count.** Print it with
-   `std::printf("  detached %d/20\n", detached);`. After each iteration,
+   loop (new module each time). Count iterations that took ≥ 1 s.
+   **Don't CHECK the count.** Report it as a slow-clear count, not a proven
+   detach count: scheduler delays could also make a clear take that long.
+   After each iteration,
    `sleep_for(50ms)` before the next, so a detached thread can drain while the
    engine is still alive.
 
 **Verify**: `./build-wsl.sh -j8` then `./tests/run-rack.sh engine_clock` →
-tests 1-2 pass (`0 failed checks`), and test 3 prints a `detached N/20` line.
-Record N.
+tests 1-2 pass (`0 failed checks`), and test 3 prints a slow-clear count.
+Record the count.
 
 ### Step 3: Interpret
 
-- N == 0 across 3 runs: the detach path wasn't hit even under
-  `Engine::clear()`. Report "not reproduced". The likely fix is Option A below.
-- N > 0: the use-after-free window is real for headless and engine-clear
-  teardown. Report N and recommend Option B or C.
+- A slow clear is consistent with the destructor timeout, but elapsed time
+  alone does not establish that a thread detached or that use-after-free
+  occurred.
+- A zero count does not prove that the timeout path is unreachable.
+- The 50 ms delay is not a synchronization guarantee that a detached thread
+  has exited. Do not infer safety from the delay.
 
-**Verify**: run `./tests/run-rack.sh engine_clock` 3 times, and write down
-each N.
+On the current Rack source, three runs observed **1/20, 0/20, 0/20** slow
+clears. The source confirms that `Engine::clear()` deletes modules under the
+engine lock and `stepBlock()` takes that lock shared.
 
 ### Step 4: Decision gate. STOP and report
 
-Report N (×3), the Step 1 confirmation, and the options below. **Do not
-change `src/` until the operator picks one.**
+Report the three slow-clear counts and the Step 1 confirmation. **Do not
+change `src/` until the operator chooses a path.** Neither B nor C below
+eliminates the case where the clock is already blocked in `stepBlock()`, so
+neither is a complete fix for the suspected lifetime hazard.
 
-- **Option A (doc only, S)**: fix the misleading comment in `~EngineClock`
-  to say when detach can happen (deleted under `Engine::clear()`; never via
-  `ModuleWidget`). Keep test 3 as a printed diagnostic.
+- **Option A (doc only, S)**: clarify the destructor comment without claiming
+  that a timeout is impossible on other removal paths. Keep test 3 as a printed
+  diagnostic.
 - **Option B (no-step-after-stop, S/M)**: in `run()`, re-check `state->stop`
   under `state->mutex` immediately *before* `engine->stepBlock(frames)` and
   exit if set. This narrows the window to a thread already blocked inside
@@ -278,8 +306,9 @@ change `src/` until the operator picks one.**
 
 ### Step 5 (only after the operator chooses): implement the chosen option
 
-Implement exactly the chosen option. For B/C, also turn test 3 into a CHECK
-that the detached count doesn't increase versus the Step 3 baseline.
+Before implementing a fix, define how it eliminates or safely manages an
+already-blocked `stepBlock()` call and how that behavior will be tested. The
+slow-clear count is not a reliable assertion of thread lifetime or safety.
 
 **Verify**: `./build-wsl.sh -j8` → exit 0; `./tests/run-rack.sh` → all pass;
 `./tests/run.sh` → all pass.
@@ -287,8 +316,8 @@ that the detached count doesn't increase versus the Step 3 baseline.
 ## Test plan
 
 - `tests/rack/test_engine_clock.cpp`: two asserted tests (the clock steps the
-  engine; widget-style removal joins in < 500 ms) and one diagnostic (the
-  detach count under `Engine::clear()`).
+  engine; widget-style removal completes in < 500 ms) and one diagnostic (the
+  slow-clear count under `Engine::clear()`, not a detach count).
 - Manual check for the maintainer (GUI): make Tx master, delete it, undo, and
   quit Rack. `log.txt` should not contain
   `engine clock thread busy at teardown`.
@@ -296,10 +325,9 @@ that the detached count doesn't increase versus the Step 3 baseline.
 ## Done criteria
 
 Investigation phase:
-- [ ] `tests/rack/test_engine_clock.cpp` exists; `./tests/run-rack.sh engine_clock` → `0 failed checks`
-- [ ] Report contains Step 1 confirmation, N for 3 runs, and a recommended option
-- [ ] No `src/` changes (`git diff --stat -- src/` empty)
-- [ ] `plans/README.md` status row set to `BLOCKED (awaiting option choice)` or `DONE` if Option A was pre-approved and applied
+- Characterization tests and three timing runs were completed.
+- The maintainer accepted the unresolved risk; production behavior is unchanged.
+- The status row is `DONE (risk accepted)`.
 
 ## STOP conditions
 
@@ -313,7 +341,7 @@ Investigation phase:
 
 ## Maintenance notes
 
-- Anything else that calls `stepBlock` from a plugin thread has the same
-  teardown hazard. Keep such threads off the engine after `onRemove`.
-- If Rack ever changes `Engine::clear()` to delete modules outside the lock,
-  the detach path becomes unreachable and test 3 should read `0/20`.
+- A stop request in `onRemove` alone cannot unblock a thread already waiting
+  inside `stepBlock()`.
+- Deleting modules outside the engine lock would avoid the observed
+  lock-held deletion path, but does not prove all timeouts impossible.

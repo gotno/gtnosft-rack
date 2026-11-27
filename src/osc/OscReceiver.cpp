@@ -11,6 +11,7 @@
 #include "SubscriptionManager.hpp"
 #include "ParamWrite.hpp"
 #include "ParamInteraction.hpp"
+#include "TextureRequest.hpp"
 
 #include "ChunkedSend/ChunkedImage.hpp"
 
@@ -551,8 +552,16 @@ void OscReceiver::generateRoutes() {
       // float (scale) or int32 (height)
       if (args->IsFloat()) {
         scale = args->AsFloat();
+        if (!gtnosft::texture_request::validScale(scale)) {
+          INFO("/get/texture %ld invalid scale %f", textureId, scale);
+          return;
+        }
       } else if (args->IsInt32()) {
         height = args->AsInt32();
+        if (!gtnosft::texture_request::validDimension(height)) {
+          INFO("/get/texture %ld invalid height %d", textureId, height);
+          return;
+        }
       } else {
         INFO(
           "/get/texture %ld scale (float) or height (int32) param was neither",
@@ -563,7 +572,13 @@ void OscReceiver::generateRoutes() {
       ++args;
 
       // optional int32 (width)
-      if (args->IsInt32()) width = (args++)->AsInt32();
+      std::optional<int32_t> requestedWidth;
+      if (args->IsInt32()) requestedWidth = (args++)->AsInt32();
+      if (!gtnosft::texture_request::validOptionalDimension(requestedWidth)) {
+        INFO("/get/texture %ld invalid width %d", textureId, *requestedWidth);
+        return;
+      }
+      width = requestedWidth.value_or(-1);
 
       // we don't have a client, ignore
       if (osctx->isBroadcasting()) return;
