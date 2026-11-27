@@ -6,14 +6,9 @@
 
 struct CtrlWidget;
 struct OscSender;
-struct ChunkedManager;
 
 struct SubscriptionManager {
-  SubscriptionManager(
-    CtrlWidget* ctrl,
-    OscSender* sender,
-    ChunkedManager* chunkman
-  );
+  SubscriptionManager(CtrlWidget* ctrl, OscSender* sender);
   ~SubscriptionManager();
 
   void start();
@@ -29,7 +24,6 @@ struct SubscriptionManager {
 private:
   CtrlWidget* ctrl{NULL};
   OscSender* osctx{NULL};
-  ChunkedManager* chunkman{NULL};
 
   std::atomic<bool> running{false};
 

@@ -24,7 +24,6 @@ void ChunkedSend::init() {
 }
 
 ChunkedSend::~ChunkedSend() {
-  // logCompletionDuration();
   BENCH(
     if (trace) {
       if (!sendSucceeded()) {
@@ -141,51 +140,6 @@ void ChunkedSend::registerChunkDropped(int32_t chunkNum) {
 
   if (chunks[chunkNum].state == ChunkState::Queued)
     chunks[chunkNum].state = ChunkState::Pending;
-}
-
-void ChunkedSend::logCompletionDuration(int32_t chunkNum) {
-  std::lock_guard<std::mutex> locker(statusMutex);
-  if (!validChunk(chunkNum)) return;
-
-  const ChunkStatus& chunk = chunks[chunkNum];
-  if (chunk.state != ChunkState::Acked || chunk.sendCount == 0) return;
-
-  auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(
-    chunk.ackedAt - chunk.lastSentAt
-  ).count();
-
-  INFO(
-    "chunked send %lld chunk %d ack'd in %lld milliseconds",
-    (long long)id,
-    chunkNum,
-    (long long)duration
-  );
-}
-
-void ChunkedSend::logCompletionDuration() {
-  if (sendFailed() || !sendSucceeded()) return;
-
-  std::lock_guard<std::mutex> locker(statusMutex);
-  if (chunks.empty()) return;
-
-  time_point firstSend = chunks[0].firstSentAt;
-  time_point lastAck = chunks[0].ackedAt;
-
-  for (const ChunkStatus& chunk : chunks) {
-    if (chunk.sendCount > 0 && chunk.firstSentAt < firstSend)
-      firstSend = chunk.firstSentAt;
-    if (chunk.ackedAt > lastAck) lastAck = chunk.ackedAt;
-  }
-
-  auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(
-    lastAck - firstSend
-  ).count();
-
-  INFO(
-    "chunked send %lld total round trip %lld milliseconds",
-    (long long)id,
-    (long long)duration
-  );
 }
 
 bool ChunkedSend::sendSucceeded() {

@@ -2,14 +2,13 @@
 
 #include "../Ctrl.hpp"
 #include "OscSender.hpp"
-#include "ChunkedManager.hpp"
 
 #include "Bundler/ModuleLightsBundler.hpp"
 #include "Bundler/ModuleParamsBundler.hpp"
 
 SubscriptionManager::SubscriptionManager(
-  CtrlWidget* _ctrl, OscSender* _osctx, ChunkedManager* _chunkman
-): ctrl(_ctrl), osctx(_osctx), chunkman(_chunkman) {}
+  CtrlWidget* _ctrl, OscSender* _osctx
+): ctrl(_ctrl), osctx(_osctx) {}
 
 SubscriptionManager::~SubscriptionManager() {}
 

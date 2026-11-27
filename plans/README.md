@@ -19,7 +19,7 @@ progress, so plan 001 finishes it rather than waiting on it.
 | 005 | [Run tests in CI and gate the toolchain release build](005-tests-in-ci-and-toolchain-build.md) | DX / CI | P2 | M | MED | 001 (address-check script) | DONE |
 | 006 | [Characterization tests for RttEstimator and ChunkedSend](006-chunk-transfer-tests.md) | tests | P2 | M | LOW | none | DONE |
 | 007 | [Characterize EngineClock teardown](007-engine-clock-teardown.md) | correctness (investigate) | P3 | M | MED | none | DONE (risk accepted) |
-| 008 | [Remove dead chunk code](008-remove-dead-chunk-code.md) | tech debt | P3 | S | LOW | after 006 (both touch `ChunkedSend`) | TODO |
+| 008 | [Remove dead chunk code](008-remove-dead-chunk-code.md) | tech debt | P3 | S | LOW | after 006 (both touch `ChunkedSend`) | DONE |
 
 Status values: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED (<reason>)`, `STALE`.
 

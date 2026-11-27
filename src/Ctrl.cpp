@@ -122,7 +122,7 @@ CtrlWidget::CtrlWidget(Ctrl* module) {
 
   osctx = new OscSender(this);
   chunkman = new ChunkedManager(osctx);
-  subman = new SubscriptionManager(this, osctx, chunkman);
+  subman = new SubscriptionManager(this, osctx);
   oscrx = new OscReceiver(this, osctx, chunkman, subman);
 }
 
