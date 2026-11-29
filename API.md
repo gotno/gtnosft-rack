@@ -373,15 +373,14 @@ toggle/latching (stays pressed until pressed again).
 
 
 `/set/module/structure/param/switch`: Switch-specific parameter information
-* A switch has an arbitrary number of positions. It cycles through them in order, wrapping back around to the first position after the last. It can be oriented horizontally or vertically.
+* A switch has an arbitrary number of positions. It cycles through them in order, wrapping back around to the first position after the last.
 
 | index | type | contents | description |
 |---:|---|---|---|
 | 0 | int32 | structure id | unique id for the structure of the module to which this param belongs |
 | 1 | int32 | param id | the parameter's index in this module's parameter list |
 | 2 | int32 | num positions | number of positions (`max value - min value + 1`) |
-| 3 | bool | horizontal | true = horizontal, false = vertical |
-| 4… | int64 | frame texture id | one texture id per position, in increasing parameter-value order |
+| 3… | int64 | frame texture id | one texture id per position, in increasing parameter-value order |
 
 Button frame texture ids use the same increasing parameter-value order; for a
 two-state button, the first is unpressed and the second is pressed.
