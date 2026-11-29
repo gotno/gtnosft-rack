@@ -360,7 +360,6 @@ void ModuleStructureBundler::addParamMessages(
     }
 
     if (type == ParamType::Switch) {
-      bool horizontal = size.x > size.y;
       int numFrames = maxValue - minValue + 1;
 
       if (shouldLog) {
@@ -376,7 +375,6 @@ void ModuleStructureBundler::addParamMessages(
           pstream << id
             << paramId
             << numFrames
-            << horizontal
             ;
 
           for (int64_t textureId : textureIds) {
