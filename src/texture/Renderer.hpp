@@ -7,10 +7,18 @@
 #include <unordered_map>
 #include <variant>
 
+enum class DrawLayers {
+  All,
+  Base,
+  LayerOne,
+};
+
 struct WidgetContainer : rack::widget::Widget {
+  DrawLayers layers = DrawLayers::All;
+
   void draw(const DrawArgs& args) override {
-    Widget::draw(args);
-    Widget::drawLayer(args, 1);
+    if (layers != DrawLayers::LayerOne) Widget::draw(args);
+    if (layers != DrawLayers::Base) Widget::drawLayer(args, 1);
   }
 };
 
@@ -222,7 +230,8 @@ struct Renderer {
 
   // wrap Widget in container and framebuffer
   static rack::widget::FramebufferWidget* wrapForRendering(
-    rack::widget::Widget* widget
+    rack::widget::Widget* widget,
+    DrawLayers layers = DrawLayers::All
   );
   // call removeChild on inner container
   static void removeFromWrapper(
