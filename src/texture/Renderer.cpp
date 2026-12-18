@@ -5,6 +5,7 @@
 #include "Catalog.hpp"
 #include "../util/Util.hpp"
 #include "../util/LightOverrides.hpp"
+#include "../util/OverlayOverrides.hpp"
 #include "../util/SliderOverrides.hpp"
 #include "../osc/Bundler/ModuleCacheGuard.hpp"
 #include "../bench/Bench.hpp"
@@ -212,16 +213,28 @@ RenderResult Renderer::renderPanel(
   rack::app::ModuleWidget* moduleWidget,
   const Recipe& recipe
 ) {
-  // hide all children except the first, which should be the panel
-  auto it = std::next(moduleWidget->children.begin());
-  // panel is the second child? idfk
-  if (
-    moduleWidget->model->plugin->slug == "Instruo" &&
-    moduleWidget->model->slug == "saich"
-  ) ++it;
-  for (; it != moduleWidget->children.end(); ++it) (*it)->setVisible(false);
+  bool bakeUnlitChildren = gtnosft::overlay_overrides::isLayerOneOnly(
+    moduleWidget->model->plugin->slug,
+    moduleWidget->model->slug
+  );
 
-  rack::widget::FramebufferWidget* wrapper = wrapForRendering(moduleWidget);
+  if (bakeUnlitChildren) {
+    hideChildren(moduleWidget);
+  } else {
+    // hide all children except the first, which should be the panel
+    auto it = std::next(moduleWidget->children.begin());
+    // panel is the second child? idfk
+    if (
+      moduleWidget->model->plugin->slug == "Instruo" &&
+      moduleWidget->model->slug == "saich"
+    ) ++it;
+    for (; it != moduleWidget->children.end(); ++it) (*it)->setVisible(false);
+  }
+
+  rack::widget::FramebufferWidget* wrapper = wrapForRendering(
+    moduleWidget,
+    bakeUnlitChildren ? DrawLayers::Base : DrawLayers::All
+  );
 
   wrapper->step();
 
@@ -276,7 +289,13 @@ RenderResult Renderer::renderOverlay(
       OverlayCacheEntry{
         moduleWidget,
         surrogate,
-        wrapForRendering(surrogate),
+        wrapForRendering(
+          surrogate,
+          gtnosft::overlay_overrides::isLayerOneOnly(
+            moduleWidget->model->plugin->slug,
+            moduleWidget->model->slug
+          ) ? DrawLayers::LayerOne : DrawLayers::All
+        ),
         std::chrono::steady_clock::now()
       }
     ).first;
@@ -643,11 +662,13 @@ RenderResult Renderer::render(rack::math::Vec scale) {
 }
 
 rack::widget::FramebufferWidget* Renderer::wrapForRendering(
-  rack::widget::Widget* widget
+  rack::widget::Widget* widget,
+  DrawLayers layers
 ) {
   rack::widget::FramebufferWidget* fbcontainer =
     new rack::widget::FramebufferWidget;
   WidgetContainer* container = new WidgetContainer;
+  container->layers = layers;
 
   fbcontainer->addChild(container);
   container->box.size = widget->box.size;
