@@ -154,6 +154,18 @@ To remove a cable:
 1. Send /remove/cable <cableId>
    ← Receive /ack/remove/cable with cableId and success
 ```
+
+### Removing Modules
+
+```
+1. Send /remove/module <moduleId>
+   ← Receive /ack/remove/module with moduleId and success
+
+2. On success, discard the module and every cable attached to it
+
+3. Send /get/module/state <moduleId> for the remaining modules in the row (Rack's default is to close the gap left by a removed module, so positions might have changed)
+   ← Receive /set/module/state with their current positions
+```
 ---
 
 ## API Reference
@@ -554,6 +566,34 @@ not merely after the request is queued.
 | 0 | int64 | module id | requested module id |
 | 1 | int32 | parameter id | requested parameter id |
 | 2 | bool | success | false if the target or UI event state is unavailable, or a press/click conflicts with a real pointer interaction |
+
+---
+
+### Module Management
+
+#### `/remove/module`
+
+Removes a module and every cable attached to it. Attached cables are not
+acknowledged separately.
+
+Other modules in the same row may move to close the gap, depending on Rack's
+settings. The acknowledgement is sent after any such moves, so a
+`/get/module/state` sent after receiving it returns the new positions.
+
+The removal can be undone in Rack. The client is not notified of an undo.
+
+**Request:** `/remove/module`
+
+| index | type | contents | description |
+|---:|---|---|---|
+| 0 | int64 | module id | Rack's unique id for the module instance |
+
+**Response:** `/ack/remove/module`
+
+| index | type | contents | description |
+|---:|---|---|---|
+| 0 | int64 | module id | requested module id |
+| 1 | bool | success | false if the module was not found or is the connected ctrl |
 
 ---
 

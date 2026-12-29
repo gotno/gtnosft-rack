@@ -25,6 +25,7 @@
 #include "Bundler/CablesBundler.hpp"
 
 #include "Bundler/CableAckBundler.hpp"
+#include "Bundler/ModuleAckBundler.hpp"
 #include "Bundler/ParamValueAckBundler.hpp"
 #include "Bundler/ParamActionAckBundler.hpp"
 #include "Bundler/LightSubscriptionAckBundler.hpp"
@@ -933,6 +934,23 @@ void OscReceiver::generateRoutes() {
 
         osctx->enqueueBundler(bundler);
       }, "cable");
+    }
+  );
+
+  routes.emplace(
+    "/remove/module",
+    [&](osc::ReceivedMessage::const_iterator& args, const IpEndpointName&) {
+      int64_t moduleId = (args++)->AsInt64();
+
+      enqueueClientAction([=, this]() {
+        rack::app::ModuleWidget* mw = APP->scene->rack->getModule(moduleId);
+
+        // this runs inside ctrl's step(), so ctrl can't delete itself
+        bool ok = mw && mw != ctrl;
+        if (ok) mw->removeAction();
+
+        osctx->enqueueBundler(new ModuleAckBundler(moduleId, ok));
+      }, "module");
     }
   );
 
