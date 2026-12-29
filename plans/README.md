@@ -21,8 +21,8 @@ progress, so plan 001 finishes it rather than waiting on it.
 | 007 | [Characterize EngineClock teardown](007-engine-clock-teardown.md) | correctness (investigate) | P3 | M | MED | none | DONE (risk accepted) |
 | 008 | [Remove dead chunk code](008-remove-dead-chunk-code.md) | tech debt | P3 | S | LOW | after 006 (both touch `ChunkedSend`) | DONE |
 | 009 | [Characterization tests for Tx config and preset-knob sync](009-tx-config-characterization-tests.md) | tests | P2 | M | LOW | none | DONE |
-| 010 | [Non-blocking preset knob on the engine thread](010-nonblocking-preset-knob.md) | correctness | P2 | S | LOW | 009 | DONE (in worktree `../improve-010`, uncommitted) |
-| 011 | [Bypass stops the Tx stream](011-bypass-stops-tx-stream.md) | correctness | P2 | S | LOW-MED | 009, 010 | TODO |
+| 010 | [Non-blocking preset knob on the engine thread](010-nonblocking-preset-knob.md) | correctness | P2 | S | LOW | 009 | DONE |
+| 011 | [Bypass stops the Tx stream](011-bypass-stops-tx-stream.md) | correctness | P2 | S | LOW-MED | 009, 010 | DONE (in worktree `../improve-011`, uncommitted) |
 
 Status values: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED (<reason>)`, `STALE`.
 
@@ -61,9 +61,10 @@ bypassing Tx **stops the stream** (plan 011).
 - **Plan 007** characterized a reachable clock detach during engine clear.
   The maintainer accepted the remaining teardown risk without a production fix.
 - **Plan 011** keeps bypass invisible to `/set/audio_stream`, because RackSim
-  re-requests the stream whenever it sees `enabled = 0`. How RackSim's stats
-  report the silent gap (and whether that slows ctrl's chunk pacer) is
-  unverified; check once by hand after it lands.
+  re-requests the stream whenever it sees `enabled = 0`. From reading RackSim's
+  `RSJitterBuffer.cpp`, the silent gap counts as one underrun and then the
+  client waits for packets, so ctrl's chunk pacer slows at most once per bypass
+  and then recovers. Not yet observed in a running patch.
 - **[RackSim address migration](racksim-address-migration.md)** is a *note*
   for the RackSim repo, not a plan for this one. RackSim still uses 17 old
   addresses, and it must switch together with ctrl, after plan 001.

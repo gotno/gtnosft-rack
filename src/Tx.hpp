@@ -52,12 +52,15 @@ struct Tx : Module {
   std::atomic<uint32_t> ringOverflows{0};
   std::atomic<uint16_t> epoch{0};
   std::atomic<bool> sendFailing{false};
+  // engine thread -> streamer: true while Rack is calling processBypass()
+  std::atomic<bool> bypassed{false};
   bool dcFilterEnabled = true;
 
   Tx();
   ~Tx() override;
 
   void process(const ProcessArgs& args) override;
+  void processBypass(const ProcessArgs& args) override;
   void onAdd(const AddEvent& e) override;
   void onRemove(const RemoveEvent& e) override;
   void onSampleRateChange(const SampleRateChangeEvent& e) override;
@@ -110,6 +113,7 @@ private:
   // runs change under the lock and bumps version if the effective config moved
   void updateConfig(const std::function<void()>& change);
   void stopStreamer();
+  void stepControls();
   void syncPresetKnob();
   // engine thread: never blocks; false means the config lock was busy
   bool trySetPreset(int preset);

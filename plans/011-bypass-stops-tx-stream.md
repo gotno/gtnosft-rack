@@ -385,9 +385,12 @@ based).
 In `API.md`, section `### Audio (Tx expander)`, the opening paragraph ends
 with "Audio uses its own UDP socket, not OSC." Append to that paragraph:
 
-> While the Tx is bypassed in Rack it sends no audio packets and
-> `/set/audio_stream` is unchanged; packets resume with a new epoch when it
+> While the Tx is bypassed in Rack it sends no audio packets, but `enabled` in
+> `/set/audio_stream` does not change. Packets resume with a new epoch when it
 > is un-bypassed.
+
+(The announcement's `epoch` field does advance on bypass, because stopping the
+stream bumps it. Don't write that the whole announcement is unchanged.)
 
 Nothing else in `API.md` changes.
 
@@ -448,11 +451,10 @@ Stop and report back (do not improvise) if:
   so reporting bypass there would loop. If the client should *know* about
   bypass, that needs a protocol addition and a client change, not a reuse of
   `enabled`.
-- Unverified on the client side: how RackSim's jitter buffer reports the
-  silent gap in `/set/audio/stats`. If it counts continuing underruns, ctrl's
-  chunk pacer (`src/osc/ChunkPacer.cpp`, `onStats`) reads them as network
-  trouble and slows texture transfers while Tx is bypassed. Worth one manual
-  look after this lands.
+- Client side, from reading RackSim's `RSJitterBuffer.cpp` (not observed
+  running): the gap counts as one underrun, then the client waits for packets.
+  Ctrl's chunk pacer (`src/osc/ChunkPacer.cpp`, `onStats`) therefore slows
+  texture transfers at most once per bypass, then recovers.
 - The flag only updates while the engine is running. With the engine paused
   the streamer keeps its last state, same as before this plan.
 - Reviewer: confirm `processBypass` does no locking or allocation, and that

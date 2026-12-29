@@ -20,14 +20,18 @@ void AudioStreamer::stop() {
 void AudioStreamer::run() {
   uint64_t seenVersion = std::numeric_limits<uint64_t>::max();
   int seenRate = -1;
+  bool seenBypassed = false;
 
   while (running.load()) {
     TxSnapshot snap = module->getSnapshot();
     int rate = (int)std::lround(module->engineSampleRate.load());
+    bool bypassed = module->bypassed.load();
 
-    if (snap.version != seenVersion || rate != seenRate) {
+    if (snap.version != seenVersion || rate != seenRate || bypassed != seenBypassed) {
       seenVersion = snap.version;
       seenRate = rate;
+      seenBypassed = bypassed;
+      if (bypassed) snap.config.enabled = false;
       reset(snap.config, rate);
     } else if (
       wantOpen && !socket.isOpen()

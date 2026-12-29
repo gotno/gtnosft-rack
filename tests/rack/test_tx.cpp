@@ -1,3 +1,5 @@
+#include <engine/Engine.hpp>
+#undef PRIVATE
 #include <rack.hpp>
 
 #include "test.hpp"
@@ -19,8 +21,35 @@ void runControlTick(Tx& tx) {
   for (int i = 0; i < 512; ++i) tx.process(args);
 }
 
+void runBypassTick(Tx& tx) {
+  rack::engine::Module::ProcessArgs args;
+  args.sampleRate = 48000.f;
+  args.sampleTime = 1.f / 48000.f;
+  args.frame = 0;
+  for (int i = 0; i < 512; ++i) tx.processBypass(args);
+}
+
 int knob(Tx& tx) {
   return (int)tx.params[Tx::PRESET_PARAM].getValue();
+}
+
+struct EngineFixture {
+  rack::Context context;
+  EngineFixture() {
+    rack::contextSet(&context);
+    context.engine = new rack::engine::Engine;
+  }
+  ~EngineFixture() { rack::contextSet(nullptr); }
+};
+
+bool waitForStreaming(Tx& tx, bool want) {
+  using namespace std::chrono_literals;
+  auto deadline = std::chrono::steady_clock::now() + 3s;
+  while (tx.streaming.load() != want) {
+    if (std::chrono::steady_clock::now() >= deadline) return false;
+    std::this_thread::sleep_for(5ms);
+  }
+  return true;
 }
 
 }
@@ -305,4 +334,50 @@ TEST(tx_module_knob_turn_never_blocks_on_config_lock) {
 
   runControlTick(tx);
   CHECK_EQ(tx.getPreset(), 0);  // retried once the lock was free
+}
+
+TEST(tx_module_bypass_flag_follows_dispatch) {
+  Tx tx;
+  runBypassTick(tx);
+  CHECK(tx.bypassed.load());
+  runControlTick(tx);
+  CHECK(!tx.bypassed.load());
+}
+
+TEST(tx_module_knob_syncs_while_bypassed) {
+  Tx tx;
+  runBypassTick(tx);
+  tx.setPreset(3);
+  runBypassTick(tx);
+  CHECK_EQ(knob(tx), 3);
+
+  tx.params[Tx::PRESET_PARAM].setValue(0.f);
+  runBypassTick(tx);
+  CHECK_EQ(tx.getPreset(), 0);
+}
+
+TEST(tx_module_bypass_stops_and_unbypass_restarts_stream) {
+  EngineFixture fixture;
+  rack::engine::Engine* engine = fixture.context.engine;
+
+  Tx* tx = new Tx;
+  tx->id = 4242;
+  engine->addModule(tx);         // starts the streamer thread
+  engine->setMasterModule(tx);   // Tx's own clock now steps the engine
+  // UDP needs no listener; nothing has to receive these packets
+  tx->setStandalone([](TxConfig& c) { c.enabled = true; c.host = "127.0.0.1"; c.port = 47747; });
+
+  CHECK(waitForStreaming(*tx, true));
+  uint16_t epochBefore = tx->epoch.load();
+
+  engine->bypassModule(tx, true);
+  CHECK(waitForStreaming(*tx, false));
+  CHECK(tx->getSnapshot().config.enabled);   // announcement state is untouched
+
+  engine->bypassModule(tx, false);
+  CHECK(waitForStreaming(*tx, true));
+  CHECK(tx->epoch.load() != epochBefore);    // restart is a new epoch
+
+  engine->removeModule(tx);
+  delete tx;
 }

@@ -770,6 +770,10 @@ after the registered client enables it. The Tx's controls and
 `/set/audio/preset` share the same preset. Audio uses its own UDP socket, not
 OSC.
 
+While the Tx is bypassed in Rack it sends no audio packets, but `enabled` in
+`/set/audio_stream` does not change. Packets resume with a new epoch when it is
+un-bypassed.
+
 #### `/set/audio_stream`
 
 Server announcement describing the managed Tx stream.
