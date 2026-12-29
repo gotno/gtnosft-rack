@@ -158,8 +158,7 @@ void Tx::syncPresetKnob() {
   int currentPreset = getPreset();
 
   if (lastPresetKnobValue >= 0 && currentKnobValue != lastPresetKnobValue) {
-    lastPresetKnobValue = currentKnobValue;
-    setPreset(currentKnobValue);
+    if (trySetPreset(currentKnobValue)) lastPresetKnobValue = currentKnobValue;
     return;
   }
 
@@ -182,6 +181,19 @@ void Tx::setPreset(int preset) {
     standaloneConfig.preset = preset;
     managedConfig.preset = preset;
   });
+}
+
+bool Tx::trySetPreset(int preset) {
+  std::unique_lock<std::mutex> lock(configMutex, std::try_to_lock);
+  if (!lock.owns_lock()) return false;
+  if (!tx_af::isValidPreset(preset)) return true;
+
+  bool changed = getEffectiveConfig().preset != preset;
+  standaloneConfig.preset = preset;
+  managedConfig.preset = preset;
+  presetCache = preset;
+  if (changed) ++version;
+  return true;
 }
 
 TxSnapshot Tx::getSnapshot() {

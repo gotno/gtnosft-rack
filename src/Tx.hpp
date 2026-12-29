@@ -111,6 +111,8 @@ private:
   void updateConfig(const std::function<void()>& change);
   void stopStreamer();
   void syncPresetKnob();
+  // engine thread: never blocks; false means the config lock was busy
+  bool trySetPreset(int preset);
 };
 
 struct TxWidget : ModuleWidget {

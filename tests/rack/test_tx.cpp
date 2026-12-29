@@ -3,7 +3,10 @@
 #include "test.hpp"
 #include "Tx.hpp"
 
+#include <atomic>
+#include <chrono>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -272,4 +275,34 @@ TEST(tx_module_knob_turn_sets_preset_while_managed) {
   tx.detachFromCtrl();
   CHECK_EQ(tx.getPreset(), 0);
   CHECK_EQ(tx.getStandaloneConfig().preset, 0);
+}
+
+TEST(tx_module_knob_turn_never_blocks_on_config_lock) {
+  using namespace std::chrono_literals;
+  Tx tx;
+  runControlTick(tx);
+
+  // setStandalone runs its callback under the config lock: hold it there
+  std::atomic<bool> held{false}, release{false};
+  std::thread holder([&]() {
+    tx.setStandalone([&](TxConfig&) {
+      held = true;
+      while (!release) std::this_thread::sleep_for(1ms);
+    });
+  });
+  while (!held) std::this_thread::sleep_for(1ms);
+
+  tx.params[Tx::PRESET_PARAM].setValue(0.f);
+  auto start = std::chrono::steady_clock::now();
+  runControlTick(tx);
+  auto blocked = std::chrono::steady_clock::now() - start;
+
+  CHECK(blocked < 500ms);
+  CHECK_EQ(tx.getPreset(), tx_af::DEFAULT_PRESET);  // not applied yet
+
+  release = true;
+  holder.join();
+
+  runControlTick(tx);
+  CHECK_EQ(tx.getPreset(), 0);  // retried once the lock was free
 }

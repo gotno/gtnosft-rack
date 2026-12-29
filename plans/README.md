@@ -20,8 +20,8 @@ progress, so plan 001 finishes it rather than waiting on it.
 | 006 | [Characterization tests for RttEstimator and ChunkedSend](006-chunk-transfer-tests.md) | tests | P2 | M | LOW | none | DONE |
 | 007 | [Characterize EngineClock teardown](007-engine-clock-teardown.md) | correctness (investigate) | P3 | M | MED | none | DONE (risk accepted) |
 | 008 | [Remove dead chunk code](008-remove-dead-chunk-code.md) | tech debt | P3 | S | LOW | after 006 (both touch `ChunkedSend`) | DONE |
-| 009 | [Characterization tests for Tx config and preset-knob sync](009-tx-config-characterization-tests.md) | tests | P2 | M | LOW | none | DONE (in worktree `../improve-009`, uncommitted) |
-| 010 | [Non-blocking preset knob on the engine thread](010-nonblocking-preset-knob.md) | correctness | P2 | S | LOW | 009 | TODO |
+| 009 | [Characterization tests for Tx config and preset-knob sync](009-tx-config-characterization-tests.md) | tests | P2 | M | LOW | none | DONE |
+| 010 | [Non-blocking preset knob on the engine thread](010-nonblocking-preset-knob.md) | correctness | P2 | S | LOW | 009 | DONE (in worktree `../improve-010`, uncommitted) |
 | 011 | [Bypass stops the Tx stream](011-bypass-stops-tx-stream.md) | correctness | P2 | S | LOW-MED | 009, 010 | TODO |
 
 Status values: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED (<reason>)`, `STALE`.
