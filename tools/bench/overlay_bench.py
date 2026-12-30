@@ -212,6 +212,7 @@ class Client:
         self.toggle_acks = {}  # toggle route -> acked state
         self.report = None
         self.report_building = None
+        self.detached = None  # /bench/detached_renders results, once begun
         self.frames = {}  # (textureId, seq) -> Frame
 
         # simulated loss, applied after the packet reaches this socket
@@ -302,6 +303,22 @@ class Client:
             self.reset_ack = p[0]
         elif a.endswith("/ack") and a[: -len("/ack")] in TOGGLE_ROUTES:
             self.toggle_acks[a[: -len("/ack")]] = bool(p[0])
+        elif a.startswith("/bench/detached_renders/"):
+            what = a.rsplit("/", 1)[1]
+            if what == "begin":
+                self.detached = {"expected": p[0], "models": [], "diffs": [], "done": False}
+            elif self.detached is None:
+                pass
+            elif what == "model":
+                self.detached["models"].append(
+                    {"plugin": p[0], "module": p[1], "built": bool(p[2]),
+                     "textures": p[3], "num_diffs": p[4]}
+                )
+            elif what == "diff":
+                keys = ["plugin", "module", "param", "kind", "frame", "reuse", "handoff", "miss"]
+                self.detached["diffs"].append(dict(zip(keys, p)))
+            elif what == "end":
+                self.detached["done"] = True
         elif a == "/bench/report/begin":
             self.report_building = {
                 "generation": p[0],
@@ -465,6 +482,64 @@ class Client:
         with self.cond:
             self.frames[(texture_id, seq)] = Frame(seq=seq, requested_at=time.perf_counter())
         self.send("/get/texture", ("h", texture_id), ("i", seq), *size_args)
+
+
+# --------------------------------------------------------------------------
+# detached renders
+
+
+def cmd_detached(args):
+    client = Client(verbose=args.verbose)
+    try:
+        connect(client, args)
+        client.send("/bench/detached_renders")
+        if not client.wait_for(lambda: client.detached is not None, 5):
+            raise BenchError(
+                "no /bench/detached_renders/begin. is the plugin built with BENCH=1?"
+            )
+        result = client.detached
+        print(f"checking {result['expected']} model(s); heavy modules take seconds each")
+        finished = client.wait_for(lambda: result["done"], args.timeout)
+        with client.cond:
+            models, diffs = list(result["models"]), list(result["diffs"])
+    finally:
+        client.close()
+
+    def describe(count):
+        return "status/size differs" if count < 0 else f"{count} px"
+
+    suspect = 0
+    for m in models:
+        name = f"{m['plugin']}:{m['module']}"
+        if not m["built"]:
+            print(f"  {name:<44} could not build a widget")
+            suspect += 1
+            continue
+        mine = [d for d in diffs if (d["plugin"], d["module"]) == (m["plugin"], m["module"])]
+        print(f"  {name:<44} {m['textures']:>3} textures, {m['num_diffs']} differ")
+        for d in mine:
+            print(
+                f"      param {d['param']:>3} {d['kind']:<13} frame {d['frame']}: "
+                f"reuse {describe(d['reuse'])}, handoff {describe(d['handoff'])}, "
+                f"miss {describe(d['miss'])}"
+            )
+        if len(mine) != m["num_diffs"]:
+            print(f"      ! {m['num_diffs'] - len(mine)} diff message(s) lost; see Rack's log")
+        if m["num_diffs"]:
+            suspect += 1
+
+    if not finished:
+        print(
+            f"error: no /bench/detached_renders/end after {args.timeout:.0f}s "
+            f"({len(models)}/{result['expected']} models reported). if Rack crashed, the "
+            "last 'bench: detached renders' line in its log names the module",
+            file=sys.stderr,
+        )
+        return 1
+    if len(models) != result["expected"]:
+        print(f"  ! {result['expected'] - len(models)} model result(s) lost; see Rack's log")
+    print(f"{len(models)} model(s) checked, {suspect} with differences")
+    return 1 if suspect else 0
 
 
 # --------------------------------------------------------------------------
@@ -1098,6 +1173,14 @@ def main():
     listing = sub.add_parser("list", help="list the patch's modules and their ids")
     add_connection_args(listing)
     listing.set_defaults(func=cmd_list)
+
+    detached = sub.add_parser(
+        "detached",
+        help="compare slider/switch renders with and without the module in the engine",
+    )
+    add_connection_args(detached)
+    detached.add_argument("--timeout", type=float, default=300, help="seconds to wait for the run")
+    detached.set_defaults(func=cmd_detached)
 
     run = sub.add_parser("run", help="benchmark streaming overlay renders")
     add_connection_args(run)

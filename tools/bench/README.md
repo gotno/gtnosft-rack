@@ -161,6 +161,30 @@ frames. Use it to check client changes. The numbers it produces are fake.
 Always pass `--host 127.0.0.1`. Otherwise the client may find a live Rack
 first and send its toggles there.
 
+## Detached render check
+
+```sh
+.venv/bin/python overlay_bench.py detached
+```
+
+Checks whether slider and switch textures render the same when their module is
+not in Rack's engine. It covers each distinct module model in the open patch,
+one per UI frame, and Rack creates and destroys each module several times, so
+heavy modules stall the UI for seconds. For each texture that differs it prints
+three pixel counts:
+
+| Column | Compares |
+|---|---|
+| `reuse` | two renders from the same widget, module in the engine |
+| `handoff` | the same widget before and after its module is removed from the engine |
+| `miss` | a new widget whose module was never added to the engine, against the first render |
+
+A nonzero `reuse` means the widget doesn't render the same twice (it is
+animated, or an earlier render changed it), so read that texture's `handoff`
+with that in mind. The command exits 1 if any model differs or the run doesn't
+finish within `--timeout` (300 s). Results are also in Rack's log; if Rack
+crashes, the last `bench: detached renders` line names the module.
+
 ## Metrics
 
 Server spans are named `<kind>.<metric>`. `kind` is one of:

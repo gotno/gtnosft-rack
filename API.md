@@ -916,48 +916,4 @@ fields are little-endian.
 For redundancy, older frames repeat earlier packets so a single lost packet
 can be recovered.
 
----
-
-### Benchmark-only API
-
-These routes are available only in builds compiled with `GTNOSFT_BENCH`.
-
-#### `/bench/reset` and `/bench/report`
-
-Both requests take no arguments.
-
-`/bench/reset` starts a new measurement window and responds with
-`/bench/reset/ack`:
-
-| index | type | contents | description |
-|---:|---|---|---|
-| 0 | int64 | generation | id of the new measurement window |
-
-`/bench/report` responds with these messages:
-
-| Path | Arguments |
-|---|---|
-| `/bench/report/begin` | `int64` generation, `float` window seconds |
-| `/bench/stat` | `string` name, `int32` count, `float` mean, min, p50, p95, p99, max |
-| `/bench/counter` | `string` name, `int64` value |
-| `/bench/texture` | `int64` texture id, `string` kind, `int32` completed, `int32` failed, `float` fps |
-| `/bench/report/end` | `int32` total message count, including this message |
-
-#### Benchmark toggles
-
-Each toggle request takes one `int32` argument (`0` = disabled, nonzero =
-enabled) and responds at the request path plus `/ack` with the resulting
-`int32` state.
-
-| Request path |
-|---|
-| `/bench/overlay_cache` |
-| `/bench/prep_worker` |
-| `/bench/adaptive_retry` |
-| `/bench/back_pressure` |
-| `/bench/heartbeat_direct` |
-| `/bench/action_budget` |
-| `/bench/supersede` |
-| `/bench/chunk_pacing` |
-
----
+----

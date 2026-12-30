@@ -322,6 +322,65 @@ void OscReceiver::generateRoutes() {
     );
 
     routes.emplace(
+      "/bench/detached_renders",
+      [&](osc::ReceivedMessage::const_iterator& args, const IpEndpointName&) {
+        (void)args;
+        ctrl->enqueueAction([this]() {
+          std::vector<rack::plugin::Model*> models;
+          for (int64_t moduleId : APP->engine->getModuleIds()) {
+            rack::engine::Module* module = APP->engine->getModule(moduleId);
+            if (!module || !module->getModel()) continue;
+            rack::plugin::Model* model = module->getModel();
+            if (std::find(models.begin(), models.end(), model) == models.end())
+              models.push_back(model);
+          }
+
+          int32_t numModels = (int32_t)models.size();
+          osctx->enqueueBundler(
+            new BenchDetachedRendersMarkBundler("begin", numModels)
+          );
+
+          // one action per model, so the action budget spreads them over frames
+          for (rack::plugin::Model* model : models) {
+            ctrl->enqueueAction([this, model]() {
+              // logged first so a crash names the model
+              INFO(
+                "bench: detached renders %s:%s",
+                model->plugin->slug.c_str(),
+                model->slug.c_str()
+              );
+              bench::DetachedRenderCheck check =
+                bench::checkDetachedRenders(model);
+              INFO(
+                "bench:   built %d, %d textures, %d differ",
+                (int)check.built,
+                check.textures,
+                (int)check.diffs.size()
+              );
+              for (const bench::DetachedRenderDiff& diff : check.diffs)
+                INFO(
+                  "bench:   param %d %s frame %d: reuse %d, handoff %d, miss %d",
+                  diff.paramId,
+                  diff.kind.c_str(),
+                  diff.frameIdx,
+                  diff.reuse,
+                  diff.handoff,
+                  diff.miss
+                );
+              osctx->enqueueBundler(new BenchDetachedRendersModelBundler(check));
+            }, "bench.detached_renders");
+          }
+
+          ctrl->enqueueAction([this, numModels]() {
+            osctx->enqueueBundler(
+              new BenchDetachedRendersMarkBundler("end", numModels)
+            );
+          }, "bench.detached_renders");
+        }, "bench");
+      }
+    );
+
+    routes.emplace(
       "/bench/overlay_cache",
       [&](osc::ReceivedMessage::const_iterator& args, const IpEndpointName&) {
         bool enabled = (args++)->AsInt32() != 0;

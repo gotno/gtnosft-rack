@@ -85,4 +85,51 @@ BenchToggleAckBundler::BenchToggleAckBundler(
   );
 }
 
+BenchDetachedRendersMarkBundler::BenchDetachedRendersMarkBundler(
+  const std::string& suffix,
+  int32_t numModels
+): Bundler("BenchDetachedRendersMarkBundler") {
+  messages.emplace_back(
+    "/bench/detached_renders/" + suffix,
+    [=](osc::OutboundPacketStream& pstream) {
+      pstream << numModels;
+    }
+  );
+}
+
+BenchDetachedRendersModelBundler::BenchDetachedRendersModelBundler(
+  const bench::DetachedRenderCheck& check
+): Bundler("BenchDetachedRendersModelBundler") {
+  messages.emplace_back(
+    "/bench/detached_renders/model",
+    [=](osc::OutboundPacketStream& pstream) {
+      pstream << check.pluginSlug.c_str()
+        << check.moduleSlug.c_str()
+        << (int32_t)check.built
+        << check.textures
+        << (int32_t)check.diffs.size()
+        ;
+    }
+  );
+
+  for (const bench::DetachedRenderDiff& diff : check.diffs) {
+    std::string pluginSlug = check.pluginSlug;
+    std::string moduleSlug = check.moduleSlug;
+    messages.emplace_back(
+      "/bench/detached_renders/diff",
+      [=](osc::OutboundPacketStream& pstream) {
+        pstream << pluginSlug.c_str()
+          << moduleSlug.c_str()
+          << diff.paramId
+          << diff.kind.c_str()
+          << diff.frameIdx
+          << diff.reuse
+          << diff.handoff
+          << diff.miss
+          ;
+      }
+    );
+  }
+}
+
 #endif

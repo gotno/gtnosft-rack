@@ -157,6 +157,17 @@ def main():
                 send(msg(a + "/ack", ("i", p[0])))
             elif a == "/ack/chunk":
                 acks += 1
+            elif a == "/bench/detached_renders":
+                send(
+                    msg("/bench/detached_renders/begin", ("i", 2)),
+                    msg("/bench/detached_renders/model", ("s", "Mock"), ("s", "Clean"),
+                        ("i", 1), ("i", 4), ("i", 0)),
+                    msg("/bench/detached_renders/model", ("s", "Mock"), ("s", "Differs"),
+                        ("i", 1), ("i", 6), ("i", 1)),
+                    msg("/bench/detached_renders/diff", ("s", "Mock"), ("s", "Differs"),
+                        ("i", 3), ("s", "switch_frame"), ("i", 1), ("i", 0), ("i", 12), ("i", -1)),
+                    msg("/bench/detached_renders/end", ("i", 2)),
+                )
             elif a == "/bench/reset":
                 acks = packets_sent = 0
                 send(msg("/bench/reset/ack", ("h", 7)))
