@@ -32,6 +32,7 @@
 #include "Bundler/BenchReportBundler.hpp"
 
 #include "../texture/Catalog.hpp"
+#include "../texture/ConnectedWidgetCache.hpp"
 #include "../texture/Renderer.hpp"
 #include "../Tx.hpp"
 #include "Bundler/AudioBundlers.hpp"
@@ -389,6 +390,20 @@ void OscReceiver::generateRoutes() {
           if (!enabled) Renderer::clearOverlayCache();
           osctx->enqueueBundler(
             new BenchToggleAckBundler("/bench/overlay_cache", enabled)
+          );
+        }, "bench");
+      }
+    );
+
+    routes.emplace(
+      "/bench/connected_widget_cache",
+      [&](osc::ReceivedMessage::const_iterator& args, const IpEndpointName&) {
+        bool enabled = (args++)->AsInt32() != 0;
+        ctrl->enqueueAction([this, enabled]() {
+          gtnosft::connected_widgets::enabled = enabled;
+          if (!enabled) gtnosft::connected_widgets::clear();
+          osctx->enqueueBundler(
+            new BenchToggleAckBundler("/bench/connected_widget_cache", enabled)
           );
         }, "bench");
       }

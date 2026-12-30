@@ -3,6 +3,7 @@
 
 #include "Renderer.hpp"
 #include "Catalog.hpp"
+#include "ConnectedWidgetCache.hpp"
 #include "../util/Util.hpp"
 #include "../util/LightOverrides.hpp"
 #include "../util/OverlayOverrides.hpp"
@@ -121,9 +122,11 @@ RenderResult Renderer::renderTexture(
       breadcrumbs.moduleSlug
     );
 
+  bool connected = needsParamQuantity(breadcrumbs.textureType);
+  bool cached = connected && gtnosft::connected_widgets::enabled;
   rack::app::ModuleWidget* moduleWidget =
-    needsParamQuantity(breadcrumbs.textureType)
-      ? gtnosft::util::makeConnectedModuleWidget(model)
+    cached ? gtnosft::connected_widgets::get(model)
+      : connected ? gtnosft::util::makeConnectedModuleWidget(model)
       : gtnosft::util::makeModuleWidget(model);
   if (!moduleWidget)
     return MODULE_WIDGET_ERROR(
@@ -131,7 +134,7 @@ RenderResult Renderer::renderTexture(
       breadcrumbs.pluginSlug,
       breadcrumbs.moduleSlug
     );
-  DEFER({ delete moduleWidget; });
+  DEFER({ if (!cached) delete moduleWidget; });
   BENCH(bench::stamp(bench::Stage::Prepared);)
 
   return renderTexture(breadcrumbs, recipe, moduleWidget);

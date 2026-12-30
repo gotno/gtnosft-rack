@@ -223,6 +223,9 @@ Other metrics:
 - `client.*`: latencies measured by the client. These include the network.
 - Counters:
   - `overlay_cache.hit/miss/evict_*`
+  - `connected_widget_cache.hit/miss/evict_idle`: slider and switch texture
+    renders that reused the model's cached module widget, built one, and
+    cached widgets dropped after 5 s unused
   - per-kind `requests/completed/failed/superseded/retries/rerenders`
     (`superseded`: sends stopped for a newer frame of the same image)
   - `texture_requests.coalesced` (server): requests merged into an

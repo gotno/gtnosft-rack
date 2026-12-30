@@ -8,6 +8,7 @@
 #include "osc/Bundler/ModuleCacheGuard.hpp"
 #include "Tx.hpp"
 #include "osc/Bundler/AudioBundlers.hpp"
+#include "texture/ConnectedWidgetCache.hpp"
 #include "texture/Renderer.hpp"
 #include "util/Util.hpp"
 #include "bench/Bench.hpp"
@@ -166,7 +167,10 @@ void CtrlWidget::step() {
   if (osctx) gtnosft::param_interaction::step();
   processActionQueue();
   if (osctx) stepAudioExpander();
-  if (chunkman) Renderer::evictIdleOverlays();
+  if (chunkman) {
+    Renderer::evictIdleOverlays();
+    gtnosft::connected_widgets::evictIdle();
+  }
 
   BENCH(
     if (chunkman) {

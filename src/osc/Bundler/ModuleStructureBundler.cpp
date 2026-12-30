@@ -3,6 +3,7 @@
 #include "../../util/ParamVisibility.hpp"
 #include "../../util/SliderOverrides.hpp"
 #include "../../texture/Catalog.hpp"
+#include "../../texture/ConnectedWidgetCache.hpp"
 #include "../../bench/Bench.hpp"
 
 ModuleStructureBundler::ModuleStructureBundler(
@@ -54,13 +55,14 @@ ModuleStructureBundler::ModuleStructureBundler(
   );
 
   {
-    // includes removing the module from the engine
+    // includes removing the module from the engine. the widget is kept for
+    // the slider and switch texture requests that follow a structure
     BENCH(
       static bench::Tally& deleteWidget =
         bench::tally("module_structure.delete_widget");
       bench::ScopedTally timer(deleteWidget);
     )
-    delete moduleWidget;
+    gtnosft::connected_widgets::adopt(moduleWidget);
   }
   ++structureIdCounter;
 

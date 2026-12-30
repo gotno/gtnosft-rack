@@ -4,6 +4,7 @@
 #include "ModuleParamsBundler.hpp"
 #include "../ParamWrite.hpp"
 #include "../ParamInteraction.hpp"
+#include "../../texture/ConnectedWidgetCache.hpp"
 #include "../../texture/Renderer.hpp"
 #include "../../bench/Bench.hpp"
 
@@ -39,4 +40,5 @@ void ModuleCacheGuard::clearAll() {
   ModuleParamsBundler::params.clear();
   gtnosft::param_write::clear();
   Renderer::clearOverlayCache();
+  gtnosft::connected_widgets::clear();
 }

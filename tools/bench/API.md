@@ -56,6 +56,7 @@ enabled) and responds at the request path plus `/ack` with the resulting
 | Request path |
 |---|
 | `/bench/overlay_cache` |
+| `/bench/connected_widget_cache` |
 | `/bench/prep_worker` |
 | `/bench/adaptive_retry` |
 | `/bench/back_pressure` |

@@ -311,6 +311,36 @@ failures. Remaining UI cost: `module_structure` 3.1 s over 104 structures
 through the queue (`/set/param`, cables) waits behind the backlog during
 the storm.
 
+### Connected widget cache
+
+A module that is slow to construct made every slider and switch texture slow,
+and held up everything queued behind them. Valley:Interzone fills five
+1.1-million-entry filter tables in its constructor and again when it is added
+to the engine, and each `/get/texture` for a slider track, slider handle or
+switch frame built its own module and added it to the engine: about 1.5 s per
+texture, on the UI thread.
+
+**Fix:** those renders share one module widget per model
+(`src/texture/ConnectedWidgetCache.cpp`). The structure build hands its widget
+over when it finishes, and entries unused for 5 s are evicted. The cached
+modules are taken out of the engine, so they don't run, and they stay out of
+the patch and `/get/modules`. A/B: `/bench/connected_widget_cache`.
+
+Interzone (12 distinct slider/switch textures), same session, requested from a
+one-off script right after the structure:
+
+| Run | each texture, alone (median) | panel queued behind all 12 | `connected_widget.create_module` |
+|---|---|---|---|
+| cache off | 1539 ms | 17.3 s | 25 calls, 23.1 s |
+| cache on | 17 ms | 36 ms | 1 call, 1.0 s |
+
+The structure itself still builds the module in the engine (about 1.7 s for
+Interzone either way). A request after eviction rebuilds once, outside the
+engine: 1.0 s for Interzone, then back to under 30 ms.
+
+`overlay_bench.py detached` found no pixel differences between renders with
+the module in and out of the engine, across 11 models (120 textures).
+
 ## Audio (Tx)
 
 Tx streams Opus or PCM over its own UDP socket, marked DSCP EF / WMM
