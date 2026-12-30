@@ -63,5 +63,60 @@ rack::app::ModuleWidget* makeConnectedModuleWidget(rack::plugin::Model* model) {
   return moduleWidget;
 }
 
+// see chooseModel in Rack's src/app/Browser.cpp
+rack::app::ModuleWidget* addModuleToRow(
+  rack::app::RackWidget* rackWidget,
+  rack::app::ModuleWidget* anchor,
+  rack::plugin::Model* model
+) {
+  int64_t moduleId = -1;
+  rack::app::ModuleWidget* moduleWidget = NULL;
+
+  try {
+    rack::engine::Module* module = model->createModule();
+    APP->engine->addModule(module);
+    moduleId = module->id;
+    moduleWidget = model->createModuleWidget(module);
+
+    float rowY = anchor->box.pos.y;
+    float rowEnd = anchor->box.getRight();
+    for (rack::app::ModuleWidget* mw : rackWidget->getModules()) {
+      if (mw->box.pos.y == rowY) rowEnd = std::max(rowEnd, mw->box.getRight());
+    }
+    rackWidget->setModulePosNearest(moduleWidget, rack::math::Vec(rowEnd, rowY));
+    rackWidget->addModule(moduleWidget);
+  } catch (const std::exception& e) {
+    WARN(
+      "unable to add %s:%s: %s",
+      model->plugin->slug.c_str(),
+      model->slug.c_str(),
+      e.what()
+    );
+
+    if (moduleWidget) {
+      // also removes and deletes its module
+      delete moduleWidget;
+    } else if (rack::engine::Module* module = APP->engine->getModule(moduleId)) {
+      // still in the engine, so no partly built widget took it down
+      APP->engine->removeModule(module);
+      delete module;
+    }
+    return NULL;
+  }
+
+  moduleWidget->loadTemplate();
+
+  rack::settings::ModuleInfo& info =
+    rack::settings::moduleInfos[model->plugin->slug][model->slug];
+  info.added++;
+  info.lastAdded = rack::system::getUnixTime();
+
+  rack::history::ModuleAdd* action = new rack::history::ModuleAdd;
+  action->setModule(moduleWidget);
+  APP->history->push(action);
+
+  return moduleWidget;
+}
+
 } // namespace util
 } // namespace gtnosft

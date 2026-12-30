@@ -2,6 +2,17 @@
 
 #include "Bundler.hpp"
 
+enum class ModuleAckType {
+  Add,
+  Remove
+};
+
 struct ModuleAckBundler : Bundler {
-  ModuleAckBundler(int64_t moduleId, bool success);
+  // returnId is only sent for Add
+  ModuleAckBundler(
+    ModuleAckType type,
+    int64_t moduleId,
+    bool success,
+    int64_t returnId = -1
+  );
 };

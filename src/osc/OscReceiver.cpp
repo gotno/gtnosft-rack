@@ -35,6 +35,7 @@
 #include "../texture/ConnectedWidgetCache.hpp"
 #include "../texture/Renderer.hpp"
 #include "../Tx.hpp"
+#include "../util/Util.hpp"
 #include "Bundler/AudioBundlers.hpp"
 
 OscReceiver::OscReceiver(
@@ -1012,6 +1013,38 @@ void OscReceiver::generateRoutes() {
   );
 
   routes.emplace(
+    "/add/module",
+    [&](osc::ReceivedMessage::const_iterator& args, const IpEndpointName&) {
+      std::string pluginSlug = (args++)->AsString();
+      std::string moduleSlug = (args++)->AsString();
+
+      int64_t returnId = -1;
+      try {
+        returnId = (args++)->AsInt64();
+      } catch (const osc::WrongArgumentTypeException& e) {}
+
+      enqueueClientAction([=, this]() {
+        rack::plugin::Model* model =
+          gtnosft::util::findModel(pluginSlug, moduleSlug);
+
+        // a second ctrl would be inert
+        rack::app::ModuleWidget* mw = model && model != ctrl->getModel()
+          ? gtnosft::util::addModuleToRow(APP->scene->rack, ctrl, model)
+          : NULL;
+
+        osctx->enqueueBundler(
+          new ModuleAckBundler(
+            ModuleAckType::Add,
+            mw ? mw->module->id : -1,
+            mw != NULL,
+            returnId
+          )
+        );
+      }, "module");
+    }
+  );
+
+  routes.emplace(
     "/remove/module",
     [&](osc::ReceivedMessage::const_iterator& args, const IpEndpointName&) {
       int64_t moduleId = (args++)->AsInt64();
@@ -1023,7 +1056,9 @@ void OscReceiver::generateRoutes() {
         bool ok = mw && mw != ctrl;
         if (ok) mw->removeAction();
 
-        osctx->enqueueBundler(new ModuleAckBundler(moduleId, ok));
+        osctx->enqueueBundler(
+          new ModuleAckBundler(ModuleAckType::Remove, moduleId, ok)
+        );
       }, "module");
     }
   );

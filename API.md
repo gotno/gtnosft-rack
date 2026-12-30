@@ -155,9 +155,18 @@ To remove a cable:
    ← Receive /ack/remove/cable with cableId and success
 ```
 
-### Removing Modules
+### Managing Modules
 
 ```
+To add a module:
+1. Send /add/module <pluginSlug> <moduleSlug> <returnId>
+   ← Receive /ack/add/module with returnId, moduleId, and success
+
+2. On success, get its position and overlay texture id
+   Send /get/module/state <moduleId>
+   ← Receive /set/module/state
+
+To remove a module:
 1. Send /remove/module <moduleId>
    ← Receive /ack/remove/module with moduleId and success
 
@@ -570,6 +579,35 @@ not merely after the request is queued.
 ---
 
 ### Module Management
+
+#### `/add/module`
+
+Adds a module to the patch, immediately to the right of the last module in
+ctrl's row. No other modules move. If the user has saved a default preset for
+the module, it is applied.
+
+Every request adds a new module, so resending a request can add more than one.
+
+The acknowledgement is sent after the module is placed, so a
+`/get/module/state` sent after receiving it returns the module's position.
+
+The addition can be undone in Rack. The client is not notified of an undo.
+
+**Request:** `/add/module`
+
+| index | type | contents | description |
+|---:|---|---|---|
+| 0 | string | plugin slug | plugin slug from Rack |
+| 1 | string | module slug | module slug from Rack |
+| 2 | int64 | return id (optional) | echoed in the acknowledgement; defaults to `-1` |
+
+**Response:** `/ack/add/module`
+
+| index | type | contents | description |
+|---:|---|---|---|
+| 0 | int64 | return id | value supplied in the request, or `-1` if omitted |
+| 1 | int64 | module id | created module id; `-1` on failure |
+| 2 | bool | success | false if the module is not installed, could not be added, or is ctrl |
 
 #### `/remove/module`
 
