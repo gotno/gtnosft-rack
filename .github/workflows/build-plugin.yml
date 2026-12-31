@@ -155,6 +155,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          # the changelog needs all commits and tags
+          fetch-depth: 0
       - uses: FranzDiebold/github-env-vars-action@v2
       - name: Check if plugin version matches tag
         run: |
@@ -163,13 +166,30 @@ jobs:
             echo "Plugin version from plugin.json 'v$pluginversion' doesn't match with tag version '${{ env.CI_REF_NAME }}'"
             exit 1
           fi
+      - name: Generate release notes
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)
+          {
+            echo "${GITHUB_REPOSITORY#*/} VCV Rack Plugin $TAG"
+            echo
+            echo "## Changes"
+            echo
+            git log --no-merges --format="- [\`%h\`]($REPO_URL/commit/%H) %s" "${previous:+$previous..}$TAG"
+            if [ -n "$previous" ]; then
+              echo
+              echo "**Full changelog**: [$previous...$TAG]($REPO_URL/compare/$previous...$TAG)"
+            fi
+          } > "$RUNNER_TEMP/release-notes.md"
+          cat "$RUNNER_TEMP/release-notes.md"
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref }}
           name: Release ${{ env.CI_REF_NAME }}
-          body: |
-            ${{ env.CI_REPOSITORY_NAME }} VCV Rack Plugin ${{ env.CI_REF_NAME }}
+          body_path: ${{ runner.temp }}/release-notes.md
           draft: false
           prerelease: false
       - uses: actions/download-artifact@v4
