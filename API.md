@@ -513,6 +513,13 @@ count arrives last.
 Sets a parameter value. Rack clamps or otherwise handles the value according to
 the parameter's `ParamQuantity`.
 
+To make a series of writes, such as a knob drag, undoable in Rack, set
+`needs acknowledgement` on the last one. The whole series becomes a single undo
+step that restores the value from before its first write. Writes that are never
+followed by an acknowledged one before the client disconnects can't be undone.
+If the parameter is a knob held with `/act/press/param`, the undo step is added
+when it is released instead. The client is not notified of an undo.
+
 **Request:** `/set/param/value`
 
 | index | type | contents | description |
@@ -520,7 +527,7 @@ the parameter's `ParamQuantity`.
 | 0 | int64 | module id | Rack's unique id for the module instance |
 | 1 | int32 | parameter id | parameter index from `/get/module/structure` |
 | 2 | float | value | requested parameter value |
-| 3 | bool | needs acknowledgement | when true, request an `/ack/param/value` response |
+| 3 | bool | needs acknowledgement | when true, request an `/ack/param/value` response and complete the undo step |
 
 **Response:** If `needs acknowledgement` is true, `/ack/param/value`:
 
@@ -670,6 +677,8 @@ count arrives last.
 Creates a cable. If the same connection already exists, the request succeeds
 and returns the existing cable id.
 
+The addition can be undone in Rack. The client is not notified of an undo.
+
 **Request:** `/add/cable`
 
 | index | type | contents | description |
@@ -692,6 +701,11 @@ and returns the existing cable id.
 #### `/remove/cable`
 
 Removes a cable.
+
+The removal can be undone in Rack. The client is not notified of an undo.
+
+Undoing a removal restores the cable with the same id. Moving a cable by
+removing it and adding another takes two undos.
 
 **Request:** `/remove/cable`
 

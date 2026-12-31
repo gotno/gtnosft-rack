@@ -11,6 +11,23 @@ namespace {
 
 using ParamKey = std::pair<int64_t, int>;
 std::map<ParamKey, EncoderState> encoders;
+// value before the first write of each unfinished drag
+std::map<ParamKey, float> dragStarts;
+
+rack::history::Action* latestAction() {
+  auto* history = APP->history;
+  return history->canUndo() ? history->actions[history->actionIndex - 1] : NULL;
+}
+
+// overrides write through temporary drags, and Knob adds an undo step for each.
+// a write runs at most one drag, so there is at most one step to discard
+void discardActionAfter(rack::history::Action* previous) {
+  auto* history = APP->history;
+  if (latestAction() == previous) return;
+  delete history->actions.back();
+  history->actions.pop_back();
+  --history->actionIndex;
+}
 
 struct ScopedKnobSettings {
   rack::app::Knob& knob;
@@ -123,17 +140,65 @@ float getValue(rack::app::ParamWidget* param) {
   return entry->second.logicalValue;
 }
 
+bool write(rack::app::ParamWidget* param, float value, bool isFinal) {
+  auto* quantity = param ? param->getParamQuantity() : NULL;
+  if (!quantity) return false;
+
+  float before = quantity->getValue();
+  rack::history::Action* previousAction = latestAction();
+
+  Result result = applyOverride(param, value);
+  discardActionAfter(previousAction);
+  if (result == Result::Failed) return false;
+  if (result == Result::NotOverridden) quantity->setValue(value);
+
+  ParamKey key{param->module->id, param->paramId};
+
+  // a pressed knob adds its own undo step when it's released
+  if (
+    gtnosft::param_interaction::isDragging(param) &&
+    dynamic_cast<rack::app::Knob*>(param)
+  ) {
+    dragStarts.erase(key);
+    return true;
+  }
+
+  if (!isFinal) {
+    auto* moduleWidget = param->getAncestorOfType<rack::app::ModuleWidget>();
+    if (moduleWidget && dragStarts.try_emplace(key, before).second)
+      ModuleCacheGuard::ensure(moduleWidget, param->module->id);
+    return true;
+  }
+
+  auto start = dragStarts.extract(key);
+  float oldValue = start ? start.mapped() : before;
+  float newValue = quantity->getValue();
+  if (oldValue == newValue) return true;
+
+  auto* action = new rack::history::ParamChange;
+  action->moduleId = param->module->id;
+  action->paramId = param->paramId;
+  action->oldValue = oldValue;
+  action->newValue = newValue;
+  APP->history->push(action);
+  return true;
+}
+
+void forgetDrags() {
+  dragStarts.clear();
+}
+
 void forgetModule(int64_t moduleId) {
-  std::erase_if(
-    encoders,
-    [=](const auto& entry) {
-      return entry.first.first == moduleId;
-    }
-  );
+  auto isModule = [=](const auto& entry) {
+    return entry.first.first == moduleId;
+  };
+  std::erase_if(encoders, isModule);
+  std::erase_if(dragStarts, isModule);
 }
 
 void clear() {
   encoders.clear();
+  dragStarts.clear();
 }
 
 } // namespace gtnosft::param_write

@@ -212,6 +212,7 @@ void OscReceiver::dropClient(const char* reason) {
 
   ctrl->enqueueAction([this]() {
     gtnosft::param_interaction::clear();
+    gtnosft::param_write::forgetDrags();
     ctrl->onClientGone();
   }, "client_gone");
 }
@@ -761,18 +762,10 @@ void OscReceiver::generateRoutes() {
           rack::app::ParamWidget* param = module->getParam(paramId);
           if (!param) return ack->fail();
 
-          rack::engine::ParamQuantity* pq = param->getParamQuantity();
-          if (!pq) return ack->fail();
-
-          switch (gtnosft::param_write::applyOverride(param, value)) {
-            case gtnosft::param_write::Result::NotOverridden:
-              pq->setValue(value);
-              break;
-            case gtnosft::param_write::Result::Applied:
-              break;
-            case gtnosft::param_write::Result::Failed:
-              return ack->fail();
-          }
+          // clients ask for an ack on the last write of a drag
+          bool isFinal = needsAck;
+          if (!gtnosft::param_write::write(param, value, isFinal))
+            return ack->fail();
 
           return ack->success(gtnosft::param_write::getValue(param));
         }();
@@ -957,7 +950,6 @@ void OscReceiver::generateRoutes() {
             return ack->success(cableId);
           }
 
-          // TODO: history (see PortWidget::dragStart/dragEnd for example)
           rack::app::ModuleWidget* inputModule =
             APP->scene->rack->getModule(inputModuleId);
           if (!inputModule) return ack->fail();
@@ -979,6 +971,10 @@ void OscReceiver::generateRoutes() {
           cableWidget->updateCable();
           APP->scene->rack->addCable(cableWidget);
 
+          rack::history::CableAdd* action = new rack::history::CableAdd;
+          action->setCable(cableWidget);
+          APP->history->push(action);
+
           return ack->success(cableWidget->getCable()->id);
         }();
 
@@ -997,10 +993,13 @@ void OscReceiver::generateRoutes() {
           CableAckBundler* ack =
             new CableAckBundler(CableAckType::Remove);
 
-          // TODO: history (see PortWidget::dragStart/dragEnd for example)
           rack::app::CableWidget* cw =
             APP->scene->rack->getCable(cableId);
           if (!cw) return ack->fail(cableId);
+
+          rack::history::CableRemove* action = new rack::history::CableRemove;
+          action->setCable(cw);
+          APP->history->push(action);
 
           APP->scene->rack->removeCable(cw);
           delete cw;

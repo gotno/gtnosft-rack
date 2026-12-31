@@ -28,6 +28,9 @@ bool withDrag(
   const std::function<void()>& action
 );
 
+// true if a remote press is currently dragging this parameter's widget.
+bool isDragging(rack::app::ParamWidget* param);
+
 void clear();
 void forgetModule(int64_t moduleId);
 

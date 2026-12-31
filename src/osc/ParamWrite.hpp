@@ -111,6 +111,14 @@ Result applyOverride(rack::app::ParamWidget* param, float value);
 
 // ui thread only. returns the logical encoder value, rebasing after native edits.
 float getValue(rack::app::ParamWidget* param);
+
+// ui thread only. sets the value, through an override if there is one.
+// a drag is any number of writes followed by a final one, which adds a single
+// undo step covering the whole drag. returns false if the value wasn't set.
+bool write(rack::app::ParamWidget* param, float value, bool isFinal);
+
+// forget drags that haven't had their final write
+void forgetDrags();
 void forgetModule(int64_t moduleId);
 void clear();
 

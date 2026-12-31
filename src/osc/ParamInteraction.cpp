@@ -293,6 +293,11 @@ bool withDrag(rack::app::ParamWidget* param, const std::function<void()>& action
   return true;
 }
 
+bool isDragging(rack::app::ParamWidget* param) {
+  return held && held->target.param == param &&
+    synthetic.getDraggedWidget() == param;
+}
+
 void clear() {
   auto pending = std::exchange(requests, {});
   synchronize();

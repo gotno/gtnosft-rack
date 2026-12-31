@@ -255,3 +255,38 @@ TEST(param_encoder_clearing_session_preserves_release_gap_before_a_new_hold) {
   f.context.engine->stepBlock(300);
   CHECK_EQ(f.engineModule.modeChanges, 1);
 }
+
+TEST(param_encoder_unheld_drag_records_one_history_step) {
+  EncoderFixture f;
+  CHECK(writes::write(f.knob, 0.125f, false));
+  CHECK(writes::write(f.knob, 0.25f, false));
+  CHECK_EQ(f.context.history->actions.size(), size_t(0));
+  CHECK(!f.context.history->canUndo());
+  CHECK(writes::write(f.knob, 0.375f, true));
+  CHECK_EQ(f.context.history->actions.size(), size_t(1));
+  f.context.history->undo();
+  CHECK_EQ(f.knob->getParamQuantity()->getValue(), 0.f);
+}
+
+TEST(param_encoder_held_drag_leaves_history_to_the_knobs_release) {
+  EncoderFixture f;
+  CHECK(interaction::apply(interaction::Action::Press, f.knob));
+  CHECK(writes::write(f.knob, 0.125f, false));
+  CHECK(writes::write(f.knob, 0.25f, true));
+  CHECK_EQ(f.context.history->actions.size(), size_t(0));
+  f.context.engine->stepBlock(2);
+  CHECK(interaction::apply(interaction::Action::Release, f.knob));
+  CHECK_EQ(f.context.history->actions.size(), size_t(1));
+  f.context.history->undo();
+  CHECK_EQ(f.knob->getParamQuantity()->getValue(), 0.f);
+}
+
+TEST(param_encoder_failed_final_write_keeps_the_drags_first_value) {
+  EncoderFixture f;
+  CHECK(writes::write(f.knob, 0.125f, false));
+  CHECK(!writes::write(f.knob, INFINITY, true));
+  CHECK_EQ(f.context.history->actions.size(), size_t(0));
+  CHECK(writes::write(f.knob, 0.25f, true));
+  f.context.history->undo();
+  CHECK_EQ(f.knob->getParamQuantity()->getValue(), 0.f);
+}
