@@ -3,5 +3,8 @@
 #include "Bundler.hpp"
 
 struct ModuleStubsBundler : Bundler {
-  ModuleStubsBundler();
+  ModuleStubsBundler(int64_t requestId);
+
+  // describes the modules listed
+  int64_t marker;
 };

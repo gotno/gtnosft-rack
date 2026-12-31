@@ -1,40 +1,50 @@
 #include "CablesBundler.hpp"
 
-CablesBundler::CablesBundler(): Bundler("CablesBundler") {
-  std::vector<int64_t> cableIds = APP->engine->getCableIds();
+namespace list_marker = gtnosft::list_marker;
 
-  for (int64_t cableId : cableIds) {
-    bundleCable(cableId);
+CablesBundler::CablesBundler(int64_t requestId): Bundler("CablesBundler") {
+  std::vector<list_marker::Cable> cables = readCables();
+  marker = list_marker::forCables(cables);
+
+  for (const list_marker::Cable& cable : cables) {
+    messages.emplace_back(
+      "/set/cable",
+      [cable, requestId](osc::OutboundPacketStream& pstream) {
+        pstream << cable.id
+          << cable.inputModuleId
+          << cable.outputModuleId
+          << cable.inputId
+          << cable.outputId
+          << cable.color.c_str()
+          << requestId
+          ;
+      }
+    );
   }
 
+  int64_t count = cables.size();
   messages.emplace_back(
     "/report/cable/count",
-    [=](osc::OutboundPacketStream& pstream) {
-      pstream << (osc::int64)cableIds.size();
+    [count, requestId, marker = marker](osc::OutboundPacketStream& pstream) {
+      pstream << count << requestId << marker;
     }
   );
 }
 
-void CablesBundler::bundleCable(int64_t cableId) {
-  rack::engine::Cable* cable = APP->engine->getCable(cableId);
-  rack::app::CableWidget* cableWidget = APP->scene->rack->getCable(cableId);
+std::vector<list_marker::Cable> CablesBundler::readCables() {
+  std::vector<list_marker::Cable> cables;
+  for (rack::app::CableWidget* widget : APP->scene->rack->getCompleteCables()) {
+    rack::engine::Cable* cable = widget->getCable();
+    if (!cable || !cable->inputModule || !cable->outputModule) continue;
 
-  int64_t inputModuleId = cable->inputModule->getId();
-  int64_t outputModuleId = cable->outputModule->getId();
-  int32_t inputId = cable->inputId;
-  int32_t outputId = cable->outputId;
-  std::string color = rack::color::toHexString(cableWidget->color);
-
-  messages.emplace_back(
-    "/set/cable",
-    [=](osc::OutboundPacketStream& pstream) {
-      pstream << cableId
-        << inputModuleId
-        << outputModuleId
-        << inputId
-        << outputId
-        << color.c_str()
-        ;
-    }
-  );
+    cables.push_back({
+      cable->id,
+      cable->inputModule->getId(),
+      cable->outputModule->getId(),
+      cable->inputId,
+      cable->outputId,
+      rack::color::toHexString(widget->color)
+    });
+  }
+  return cables;
 }

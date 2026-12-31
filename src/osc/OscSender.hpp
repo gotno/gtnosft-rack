@@ -43,6 +43,9 @@ struct OscSender {
   // mailbox, ahead of everything else, so a backed-up queue can't delay it.
   // firedAt: when the heartbeat timer fired (bench builds only)
   void sendHeartbeat(BENCH(bench::time_point firedAt = {}));
+  // latest list markers. written on the UI thread, read on the heartbeat thread
+  std::atomic<int64_t> modulesMarker{0};
+  std::atomic<int64_t> cablesMarker{0};
 
   // estimated time to send every queued chunk.
   // work time smoothing hides socket stalls, so we take the greater of:

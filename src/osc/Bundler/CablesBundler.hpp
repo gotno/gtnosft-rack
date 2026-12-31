@@ -1,9 +1,14 @@
 #pragma once
 
 #include "Bundler.hpp"
+#include "../../util/ListMarker.hpp"
 
 struct CablesBundler : Bundler {
-  CablesBundler();
+  CablesBundler(int64_t requestId);
 
-  void bundleCable(int64_t cableId);
+  // describes the cables listed
+  int64_t marker;
+
+  // UI thread only
+  static std::vector<gtnosft::list_marker::Cable> readCables();
 };

@@ -8,8 +8,10 @@
 #include "osc/Bundler/ModuleCacheGuard.hpp"
 #include "Tx.hpp"
 #include "osc/Bundler/AudioBundlers.hpp"
+#include "osc/Bundler/CablesBundler.hpp"
 #include "texture/ConnectedWidgetCache.hpp"
 #include "texture/Renderer.hpp"
+#include "util/ListMarker.hpp"
 #include "util/Util.hpp"
 #include "bench/Bench.hpp"
 
@@ -165,6 +167,7 @@ void CtrlWidget::step() {
   }
 
   if (osctx) gtnosft::param_interaction::step();
+  if (osctx) stepListMarkers();
   processActionQueue();
   if (osctx) stepAudioExpander();
   if (chunkman) {
@@ -186,6 +189,22 @@ void CtrlWidget::step() {
       );
     }
   )
+}
+
+void CtrlWidget::stepListMarkers() {
+  if (osctx->isBroadcasting()) {
+    nextListMarkerUpdate = {};
+    return;
+  }
+
+  const auto now = std::chrono::steady_clock::now();
+  if (now < nextListMarkerUpdate) return;
+  nextListMarkerUpdate = now + LIST_MARKER_INTERVAL;
+
+  osctx->modulesMarker =
+    gtnosft::list_marker::forModules(APP->engine->getModuleIds());
+  osctx->cablesMarker =
+    gtnosft::list_marker::forCables(CablesBundler::readCables());
 }
 
 Tx* CtrlWidget::getManagedAudio() {

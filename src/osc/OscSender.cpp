@@ -93,7 +93,7 @@ void OscSender::sendHeartbeat(BENCH(bench::time_point firedAt)) {
     heartbeat = new BroadcastHeartbeatBundler(ctrl->module->id);
   } else {
     module->hbOutPulse.trigger();
-    heartbeat = new DirectHeartbeatBundler();
+    heartbeat = new DirectHeartbeatBundler(modulesMarker, cablesMarker);
     BENCH(heartbeat->heartbeatFiredAt = firedAt;)
   }
   module->txPulse.trigger();

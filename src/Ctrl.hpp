@@ -83,6 +83,11 @@ struct CtrlWidget : ModuleWidget {
   void stepAudioExpander();
   void announceAudioStream();
 
+  // what the heartbeat reports about the module and cable lists
+  void stepListMarkers();
+  static constexpr std::chrono::milliseconds LIST_MARKER_INTERVAL{500};
+  std::chrono::steady_clock::time_point nextListMarkerUpdate{};
+
   void onClientRegistered();
   void onClientGone();
 

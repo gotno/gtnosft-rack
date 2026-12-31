@@ -61,7 +61,7 @@ and cancels subscriptions.
 
 **The server will:**
 - Count consecutive intervals with no heartbeat received.
-- Send `/heartbeat` with CPU stats once per interval while in direct mode.
+- Send `/heartbeat` with CPU stats and list markers once per interval while in direct mode.
 
 **Response:** `/heartbeat`
 
@@ -69,6 +69,14 @@ and cancels subscriptions.
 |---:|---|---|---|
 | 0 | float | CPU avg | average CPU load percentage, 0-100 |
 | 1 | float | CPU max | maximum CPU load percentage, 0-100 |
+| 2 | int64 | modules marker | changes when modules are added or removed |
+| 3 | int64 | cables marker | changes when cables are added, removed, moved or recolored |
+
+Compare each marker with the one in the last `/report/module/count` or
+`/report/cable/count`. If it differs, the list has changed since and can be
+requested again. Only test markers for equality; the values have no other
+meaning. A marker can be about half a second behind the patch Rack's UI is
+stopped.
 
 ---
 
@@ -269,7 +277,11 @@ Loads a patch from the server's local filesystem.
 #### Get loaded modules `/get/modules`
 Get the id, plugin slug, and module slug for each module in the patch.
 
-**Request:** `/get/modules` (no arguments)
+**Request:** `/get/modules`
+
+| index | type | contents | description |
+|---:|---|---|---|
+| 0 | int64 | request id | optional; repeated in every message of the response |
 
 **Response:** One `/set/module/stub` per loaded module, followed by
 `/report/module/count`.
@@ -283,12 +295,15 @@ Stubs and their count report are sent as a single bundle to ensure count arrives
 | 0 | int64 | module id | rack's unique module id for the module instance |
 | 1 | string | plugin slug | rack's unique library slug for the module's plugin, eg 'gotnosoft' |
 | 2 | string | module slug | rack's unique library slug for the module, eg 'Ctrl' |
+| 3 | int64 | request id | from the request, or -1 if none was sent |
 
 **`/report/module/count`**
 
 | index | type | contents | description |
 |---:|---|---|---|
 | 0 | int64 | module count | number of loaded modules |
+| 1 | int64 | request id | from the request, or -1 if none was sent |
+| 2 | int64 | modules marker | describes the modules in this response; see `/heartbeat` |
 ---
 
 
@@ -648,7 +663,11 @@ The removal can be undone in Rack. The client is not notified of an undo.
 
 Returns all patch cables.
 
-**Request:** `/get/cables` (no arguments)
+**Request:** `/get/cables`
+
+| index | type | contents | description |
+|---:|---|---|---|
+| 0 | int64 | request id | optional; repeated in every message of the response |
 
 **Response:** One `/set/cable` per cable, followed by `/report/cable/count`.
 
@@ -665,12 +684,15 @@ count arrives last.
 | 3 | int32 | input port id | input port index |
 | 4 | int32 | output port id | output port index |
 | 5 | string | color | cable color as a hex string |
+| 6 | int64 | request id | from the request, or -1 if none was sent |
 
 `/report/cable/count`:
 
 | index | type | contents | description |
 |---:|---|---|---|
 | 0 | int64 | cable count | number of cables in the patch |
+| 1 | int64 | request id | from the request, or -1 if none was sent |
+| 2 | int64 | cables marker | describes the cables in this response; see `/heartbeat` |
 
 #### `/add/cable`
 

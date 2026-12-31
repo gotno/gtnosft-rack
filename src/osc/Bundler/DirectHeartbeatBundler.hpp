@@ -3,5 +3,5 @@
 #include "Bundler.hpp"
 
 struct DirectHeartbeatBundler : Bundler {
-  DirectHeartbeatBundler();
+  DirectHeartbeatBundler(int64_t modulesMarker, int64_t cablesMarker);
 };

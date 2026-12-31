@@ -38,6 +38,19 @@
 #include "../util/Util.hpp"
 #include "Bundler/AudioBundlers.hpp"
 
+namespace {
+
+// for messages where this is the only argument. -1 if it wasn't sent
+int64_t readOptionalRequestId(osc::ReceivedMessage::const_iterator& args) {
+  try {
+    return (args++)->AsInt64();
+  } catch (const osc::MissingArgumentException&) {
+    return -1;
+  }
+}
+
+} // namespace
+
 OscReceiver::OscReceiver(
   CtrlWidget* _ctrl,
   OscSender* oscSender,
@@ -574,10 +587,12 @@ void OscReceiver::generateRoutes() {
   routes.emplace(
     "/get/modules",
     [&](osc::ReceivedMessage::const_iterator& args, const IpEndpointName&) {
-      (void)args;
+      int64_t requestId = readOptionalRequestId(args);
 
-      enqueueClientAction([&]() {
-        osctx->enqueueBundler(new ModuleStubsBundler());
+      enqueueClientAction([=, this]() {
+        ModuleStubsBundler* bundler = new ModuleStubsBundler(requestId);
+        osctx->modulesMarker = bundler->marker;
+        osctx->enqueueBundler(bundler);
       }, "module_stubs");
     }
   );
@@ -585,10 +600,12 @@ void OscReceiver::generateRoutes() {
   routes.emplace(
     "/get/cables",
     [&](osc::ReceivedMessage::const_iterator& args, const IpEndpointName&) {
-      (void)args;
+      int64_t requestId = readOptionalRequestId(args);
 
-      enqueueClientAction([&]() {
-        osctx->enqueueBundler(new CablesBundler());
+      enqueueClientAction([=, this]() {
+        CablesBundler* bundler = new CablesBundler(requestId);
+        osctx->cablesMarker = bundler->marker;
+        osctx->enqueueBundler(bundler);
       }, "cables");
     }
   );
